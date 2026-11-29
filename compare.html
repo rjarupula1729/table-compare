@@ -1,8 +1,24 @@
 <!doctype html>
+<!--
+  Table Compare — local Beyond Compare for Excel/CSV
+  Copyright (c) 2026 MaanukotaGenNext. All rights reserved.
+  Free to use for any purpose. Source is visible for transparency only —
+  copying, rehosting, or rebranding this code is not permitted. See the
+  LICENSE file distributed with this project for the full terms.
+-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Table Compare — local Beyond Compare for Excel/CSV</title>
+<meta name="description" content="Compare Excel and CSV files, or group-by validate a single file — 100% in your browser. No upload, no setup, works offline.">
+<meta name="theme-color" content="#16305f">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Table Compare — local Beyond Compare for Excel/CSV">
+<meta property="og:description" content="Drop two files to compare, or one file to group-by validate — everything runs locally in the page, your files never leave your machine.">
+<meta property="og:url" content="https://rjarupula1729.github.io/table-compare/">
+<link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="%2316305f"/><text x="32" y="44" font-size="34" text-anchor="middle" fill="%23bcd4ff">⇄</text></svg>'>
+<link rel="manifest" href="manifest.webmanifest">
 <style>
   :root {
     --imp:#ffc9c9; --unimp:#c9e0ff; --lo:#ffe3b0; --ro:#c2f2da;
@@ -14,7 +30,7 @@
   * { box-sizing: border-box; }
   html { scroll-behavior:smooth; }
   body { font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-         font-size:13px; margin:0; padding:0 24px 48px; color:var(--ink);
+         font-size:13px; margin:0; padding:0 24px 84px; color:var(--ink);
          min-height:100vh;
          background:
            radial-gradient(1100px 480px at 85% -10%, #dce9fb 0%, transparent 60%),
@@ -236,6 +252,12 @@
   table.gb tr.tot td { background:#eef3fb; font-weight:bold; }
   .muted { color:var(--mut); }
 
+  /* attribution footer — pinned to the viewport bottom in every page state */
+  .appfoot { position:fixed; left:0; right:0; bottom:0; z-index:60;
+             padding:7px 0; font-size:11px; color:#8a93a3; text-align:center;
+             background:rgba(245,248,252,.9); backdrop-filter:blur(8px);
+             border-top:1px solid var(--bd); }
+
   @media (max-width:820px) {
     body { padding:0 12px 36px; }
     .appbar { margin:0 -12px 16px; padding:14px 16px; }
@@ -258,14 +280,19 @@
 <input type="file" id="fileR" accept=".xlsx,.xlsm,.csv,.tsv,.txt" hidden>
 
 <div class="opts">
-  <label>Sheet
-    <select id="optSheet"><option value="">All / auto</option></select></label>
+  <label>Sheet L
+    <select id="optSheetL"><option value="">All / auto</option></select></label>
+  <label>Sheet R
+    <select id="optSheetR"><option value="">All / auto</option></select></label>
   <label>Numeric tolerance<input type="number" id="optNT" value="0" step="any" min="0"></label>
   <label>Date tolerance (days)<input type="number" id="optDT" value="0" step="any" min="0"></label>
   <label class="chk"><input type="checkbox" id="optIC"> ignore case</label>
   <label class="chk"><input type="checkbox" id="optIW"> ignore whitespace</label>
   <label class="chk"><input type="checkbox" id="optNoHdr"> no header row</label>
+  <button id="btnDemo">Try demo data</button>
   <button id="btnCsv" disabled>Export diff CSV</button>
+  <button id="btnXlsx" disabled>Export diff Excel</button>
+  <button id="btnHtml" disabled>Export diff HTML</button>
   <button id="btnReset">Reset</button>
   <span id="busy" class="note" style="display:none">comparing…</span>
 </div>
@@ -298,6 +325,7 @@
     <span>Group by <small class="muted">(click in order — 1 = outermost)</small>
       <span id="gbKeys" class="pickbox"></span></span>
     <span>Sum <span id="gbNums" class="pickbox"></span></span>
+    <button id="btnGbCsv" disabled>Download CSV</button>
     <button id="btnGbXlsx" disabled>Download Excel</button>
     <button id="btnGbHtml" disabled>Download HTML</button>
   </div>
@@ -442,7 +470,7 @@ function serialToISO(serial) {
   return t === "00:00:00" ? date : `${date} ${t}`;
 }
 
-async function parseXlsx(buf) {
+async function parseXlsx(buf, onRow) {
   const zip = await unzip(buf);
   // shared strings — streamed too, this part can be huge on text-heavy files
   const shared = [];
@@ -480,6 +508,7 @@ async function parseXlsx(buf) {
     rels[a.Id] = a.Target.startsWith("/") ? a.Target.slice(1) : "xl/" + a.Target;
   }
   const tables = [];
+  let parsed = 0;
   for (const m of wbXml.matchAll(/<sheet\b[^>]*\/>/g)) {
     const a = attrs(m[0]);
     let target = rels[a["r:id"]];
@@ -514,6 +543,7 @@ async function parseXlsx(buf) {
         }
         row[ci] = v;
       }
+      if (onRow && (++parsed & 8191) === 0) onRow(parsed);
       rows.push(row);
     }
     tables.push({ name: a.name, headers: [], rows });
@@ -561,10 +591,11 @@ function parseCsvText(text) {
 
 // same parser, fed chunk-by-chunk — big CSVs never become one giant string.
 // a one-char lookahead carries quotes across chunk edges ("" vs close-quote).
-function csvParser(delim) {
+function csvParser(delim, onRow) {
   const rows = [];
   let cur = [], field = "", q = false, inField = false;
-  const pushRow = () => { cur.push(field); rows.push(cur); cur = []; field = ""; inField = false; };
+  const pushRow = () => { cur.push(field); rows.push(cur); cur = []; field = ""; inField = false;
+    if (onRow && (rows.length & 16383) === 0) onRow(rows.length); };
   return {
     feed(s) {
       for (let i = 0; i < s.length; i++) {
@@ -582,7 +613,7 @@ function csvParser(delim) {
   };
 }
 
-async function parseCsvFile(file) {
+async function parseCsvFile(file, onRow) {
   const rdr = file.stream().getReader();
   const rd0 = await rdr.read();
   // delimiter sniff on a bounded prefix of the first chunk
@@ -602,7 +633,7 @@ async function parseCsvFile(file) {
     const score = counts.length ? Math.min(...counts) * counts.length : 0;
     if (score > bestScore) { bestScore = score; best = d; }
   }
-  const p = csvParser(best);
+  const p = csvParser(best, onRow);
   const SLICE = 8 << 20;                       // decode/feed in ≤8MB pieces — chunks can be huge
   let carry = "", first = rd0.value, bom = true;
   const push = s => {
@@ -692,13 +723,13 @@ function finishTable(t) {
   }
 }
 
-async function loadFile(file) {
+async function loadFile(file, onRow) {
   const ext = file.name.split(".").pop().toLowerCase();
   if (ext === "xls" || ext === "xlsb")
     throw new Error(`.${ext} is an older/binary Excel format — open it in Excel and Save As .xlsx first`);
-  if (ext === "xlsx" || ext === "xlsm") return parseXlsx(await file.arrayBuffer());
+  if (ext === "xlsx" || ext === "xlsm") return parseXlsx(await file.arrayBuffer(), onRow);
   const t = { name: file.name.replace(/\.[^.]+$/, ""), headers: [],
-              rows: await parseCsvFile(file) };
+              rows: await parseCsvFile(file, onRow) };
   finishTable(t);
   return [t];
 }
@@ -795,7 +826,10 @@ function lcsAlign(sigL, sigR) {
   return out;
 }
 
-function compareSheet(left, right, keyCols, o, cfg) {
+// cooperative yield so long compares keep the page responsive
+const tick = () => new Promise(r => setTimeout(r));
+
+async function compareSheet(left, right, keyCols, o, cfg) {
   // cfg (optional) = per-sheet column config from the mapping panel:
   // { pairs: [[li, rj|null, unimp], ...], keys: [[li, rj], ...] }
   // columns flagged unimp (or named in o.unimportantCols) are excluded
@@ -880,7 +914,9 @@ function compareSheet(left, right, keyCols, o, cfg) {
   const results = [];
   const stats = { equal: 0, different: 0, leftOnly: 0, rightOnly: 0, important: 0, unimportant: 0 };
   const rowNum = (idx, hasHdr) => idx + (hasHdr ? 2 : 1);
+  let yi = 0;
   for (const [li, rj] of aligned) {
+    if ((++yi & 8191) === 0) await tick();
     if (rj === null || rj === undefined) {
       results.push({ kind: "left_only", ln: rowNum(li, left.hasHeader), rn: null, left: lrows[li], diffs: [], idx: results.length });
       stats.leftOnly++;
@@ -921,7 +957,16 @@ function compareSheet(left, right, keyCols, o, cfg) {
    ================================================================ */
 
 const state = { L: null, R: null, Lname: "", Rname: "", lastResults: null,
-                colCfg: {}, filter: "all", selBySheet: {} };
+                colCfg: {}, colCfgR: {}, filter: "all", selBySheet: {} };
+
+// column config is keyed by the LEFT sheet name — if that sheet gets
+// re-paired with a different RIGHT sheet (per-side sheet pickers), the old
+// mapping's right-column indexes are stale and must be rebuilt
+const cfgFor = (lt, rt) => {
+  if (state.colCfgR[lt.name] !== rt.name) delete state.colCfg[lt.name];
+  state.colCfgR[lt.name] = rt.name;
+  return state.colCfg[lt.name] || (state.colCfg[lt.name] = defaultRows(lt, rt));
+};
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -995,34 +1040,41 @@ function syncHScroll(src, dst, maps) {
   }));
 }
 
+// shared post-load path — used by file drops and the demo data
+function acceptTables(tables, name, side) {
+  state[side] = tables;
+  state[side + "name"] = name;
+  const z = $("drop" + side);
+  z.classList.add("loaded");
+  $("name" + side).textContent = name;
+  $("meta" + side).textContent =
+    tables.map(t => `${t.name}: ${t.rows.length} rows × ${t.headers.length} cols`).join("   |   ");
+  refreshSheets();
+  if (state.L || state.R) initGroupBy();                          // group-by works on one file too
+  if (state.L && state.R) scheduleCompare();                      // compare goes live once both files are in
+}
+
 async function pick(file, side) {
   $("err").textContent = "";
   try {
     $("meta" + side).textContent = "reading…";
-    const tables = await loadFile(file);
-    state[side] = tables;
-    state[side + "name"] = file.name;
-    const z = $("drop" + side);
-    z.classList.add("loaded");
-    $("name" + side).textContent = file.name;
-    $("meta" + side).textContent =
-      tables.map(t => `${t.name}: ${t.rows.length} rows × ${t.headers.length} cols`).join("   |   ");
-    refreshSheets();
-    if (state.L || state.R) initGroupBy();                          // group-by works on one file too
-    if (state.L && state.R) scheduleCompare();                      // compare goes live once both files are in
+    const tables = await loadFile(file,
+      n => { $("meta" + side).textContent = `reading… ${n.toLocaleString("en-US")} rows`; });
+    acceptTables(tables, file.name, side);
   } catch (e) {
+    $("meta" + side).textContent = "";
     $("err").textContent = `Failed to read ${file.name}: ${e.message}`;
   }
 }
 
 function refreshSheets() {
-  const sel = $("optSheet");
-  const cur = sel.value;
-  const names = new Set();
-  (state.L || []).concat(state.R || []).forEach(t => names.add(t.name));
-  sel.innerHTML = `<option value="">All / auto</option>` +
-    [...names].map(n => `<option>${esc(n)}</option>`).join("");
-  sel.value = [...names].includes(cur) ? cur : "";
+  [["optSheetL", state.L], ["optSheetR", state.R]].forEach(([id, tabs]) => {
+    const sel = $(id), cur = sel.value;
+    const names = (tabs || []).map(t => t.name);
+    sel.innerHTML = `<option value="">All / auto</option>` +
+      names.map(n => `<option>${esc(n)}</option>`).join("");
+    sel.value = names.includes(cur) ? cur : "";
+  });
   renderColMap();
 }
 
@@ -1044,14 +1096,17 @@ const sampleOf = (t, i) => {
 function sheetSides() {
   // returns [leftTable, rightTable, cfgKey] the panel is configuring, or null
   if (!state.L || !state.R) return null;
-  const s = $("optSheet").value;
-  if (s) {
-    const l = state.L.find(t => t.name === s), r = state.R.find(t => t.name === s);
-    return l && r ? [l, r, s] : null;
+  const sl = $("optSheetL").value, sr = $("optSheetR").value;
+  let l = sl ? state.L.find(t => t.name === sl) : null;
+  let r = sr ? state.R.find(t => t.name === sr) : null;
+  if (sl && !sr) r = state.R.find(t => t.name === sl);   // unpicked side auto-matches by name
+  if (sr && !sl) l = state.L.find(t => t.name === sr);
+  if (!l || !r) {
+    if (!sl && !sr && state.L.length === 1 && state.R.length === 1)
+      [l, r] = [state.L[0], state.R[0]];
+    else return null;
   }
-  if (state.L.length === 1 && state.R.length === 1)
-    return [state.L[0], state.R[0], state.L[0].name];
-  return null;
+  return [l, r, l.name];
 }
 
 // pick the column(s) that uniquely identify matching records on both sides:
@@ -1117,7 +1172,7 @@ function renderColMap() {
   }
   const [lt, rt, key] = sides;
   wrap.style.display = "block";
-  const rows = state.colCfg[key] || (state.colCfg[key] = defaultRows(lt, rt));
+  const rows = cfgFor(lt, rt);
   const opt = (t, sel) => `<option value="">—</option>` +
     t.headers.map((h, i) => `<option value="${i}"${i === sel ? " selected" : ""}>${esc(colLabel(t, i))}</option>`).join("");
   strip.innerHTML = rows.map((rw, k) => `
@@ -1146,7 +1201,7 @@ const PREV_ROWS = 40;
 function renderSinglePreview() {
   const side = state.L ? "L" : "R", other = side === "L" ? "R" : "L";
   const tabs = state[side] || [];
-  const t = tabs.find(x => x.name === $("optSheet").value) || tabs[0];
+  const t = tabs.find(x => x.name === $("optSheet" + side).value) || tabs[0];
   if (!t) { $("previewWrap").style.display = "none"; return; }
   $("previewWrap").style.display = "block";
   $("prevTitle" + side).textContent =
@@ -1263,7 +1318,8 @@ function onColChange(ev) {
 
 function getOptions() {
   return {
-    sheet: $("optSheet").value,
+    sheetL: $("optSheetL").value,
+    sheetR: $("optSheetR").value,
     numTol: +$("optNT").value || 0,
     dateTol: +$("optDT").value || 0,
     unimportantCols: new Set(),
@@ -1279,9 +1335,29 @@ function stripHeader(t) {
   t.hasHeader = false;
 }
 
+// remember the user's comparison options between visits
+const OPTS_KEY = "tc_opts_v1";
+const OPT_IDS = ["optNT", "optDT", "optIC", "optIW", "optNoHdr"];
+function saveOpts() {
+  try {
+    localStorage.setItem(OPTS_KEY, JSON.stringify(Object.fromEntries(
+      OPT_IDS.map(id => [id, $(id).type === "checkbox" ? $(id).checked : $(id).value]))));
+  } catch (e) {}
+}
+function restoreOpts() {
+  try {
+    const o = JSON.parse(localStorage.getItem(OPTS_KEY) || "{}");
+    for (const id of OPT_IDS) if (id in o) {
+      const el = $(id);
+      if (el.type === "checkbox") el.checked = !!o[id]; else el.value = o[id];
+    }
+  } catch (e) {}
+}
+restoreOpts();
+
 // every option change re-compares live — no Compare button needed
-["optSheet", "optNT", "optDT", "optIC", "optIW", "optNoHdr"].forEach(id =>
-  $(id).onchange = () => { if (id === "optSheet") renderColMap();
+["optSheetL", "optSheetR", "optNT", "optDT", "optIC", "optIW", "optNoHdr"].forEach(id =>
+  $(id).onchange = () => { if (id.startsWith("optSheet")) renderColMap(); saveOpts();
     if (state.L && state.R) scheduleCompare(); });
 
 // debounce live re-compares so rapid key/unimp changes coalesce into one run
@@ -1290,13 +1366,14 @@ function scheduleCompare() {
   if (!state.L || !state.R) return;
   $("busy").style.display = "";
   clearTimeout(cmpTimer);
-  cmpTimer = setTimeout(() => {
-    runCompare();
+  cmpTimer = setTimeout(async () => {
+    await runCompare();
+    $("busy").textContent = "comparing…";
     $("busy").style.display = "none";
   }, 250);
 }
 
-function runCompare(doScroll) {
+async function runCompare(doScroll) {
   if (!state.L || !state.R) return;
   $("err").textContent = "";
   const o = getOptions();
@@ -1306,11 +1383,10 @@ function runCompare(doScroll) {
   // stripHeader rewrites the table — only once per table, since live
   // re-compares can re-enter here many times
   if (o.noHeader) [...L, ...R].forEach(t => { if (t.hasHeader) stripHeader(t); });
-  if (o.sheet) {
-    L = L.filter(t => t.name === o.sheet);
-    R = R.filter(t => t.name === o.sheet);
-    if (!L.length || !R.length) { $("err").textContent = `Sheet "${o.sheet}" not on both sides`; return; }
-  }
+  if (o.sheetL) L = L.filter(t => t.name === o.sheetL);
+  if (o.sheetR) R = R.filter(t => t.name === o.sheetR);
+  if (o.sheetL && !L.length) { $("err").textContent = `Sheet "${o.sheetL}" not in the LEFT file`; return; }
+  if (o.sheetR && !R.length) { $("err").textContent = `Sheet "${o.sheetR}" not in the RIGHT file`; return; }
   let pairs, unL, unR;
   if (L.length === 1 && R.length === 1) { pairs = [[L[0], R[0]]]; unL = unR = []; }
   else {
@@ -1323,22 +1399,27 @@ function runCompare(doScroll) {
     }
     unR = [...byName.values()].map(t => t.name);
   }
-  const results = pairs.map(([l, r]) => {
+  let done = 0;
+  const results = await Promise.all(pairs.map(async ([l, r]) => {
     // sheets never configured in the panel still get the default
     // first-column key — much faster than content alignment
-    const cfgRows = state.colCfg[l.name] || (state.colCfg[l.name] = defaultRows(l, r));
+    const cfgRows = cfgFor(l, r);
     const cfg = {
       pairs: cfgRows.map(rw => [rw.l, rw.r, rw.unimp]),
       keys: cfgRows.filter(rw => rw.key && !rw.unimp && rw.l !== null && rw.r !== null)
                    .map(rw => [rw.l, rw.r]),
     };
-    return compareSheet(l, r, [], o, cfg);
-  });
+    const sr = await compareSheet(l, r, [], o, cfg);
+    $("busy").textContent = pairs.length > 1 ? `comparing… ${++done}/${pairs.length} sheets` : "comparing…";
+    return sr;
+  }));
   state.lastResults = { results, unL, unR, o };
   state.selBySheet = {};
   render(results, unL, unR, !!doScroll);
   renderColMap();
   $("btnCsv").disabled = false;
+  $("btnXlsx").disabled = false;
+  $("btnHtml").disabled = false;
 }
 
 $("btnCsv").onclick = () => {
@@ -1359,7 +1440,156 @@ $("btnCsv").onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 
+// same diff as a colored .xlsx — orange rows = left-only, green = right-only,
+// red severity = important diff, blue = unimportant
+$("btnXlsx").onclick = () => {
+  const { results } = state.lastResults;
+  const xrows = [["sheet","left_row","right_row","row_status","column",
+                  "left_value","right_value","severity"].map(v => ({ v, s: 1 }))];
+  const flat = (s, cells) => cells.map(v => ({ v, s }));
+  for (const sr of results) for (const r of sr.results) {
+    if (r.kind === "left_only")
+      xrows.push(flat(6, [sr.name, r.ln, "", "left_only", "",
+                          (r.left || []).map(disp).join(" | "), "", "important"]));
+    else if (r.kind === "right_only")
+      xrows.push(flat(7, [sr.name, "", r.rn, "right_only", "",
+                          "", (r.right || []).map(disp).join(" | "), "important"]));
+    else for (const d of r.diffs) {
+      const imp = d.kind === IMPORTANT;
+      xrows.push([{ v: sr.name }, { v: r.ln }, { v: r.rn }, { v: "different" },
+                  { v: d.col }, { v: d.left }, { v: d.right },
+                  { v: imp ? "important" : "unimportant", s: imp ? 2 : 5 }]);
+    }
+  }
+  dlXlsx(xrows, "Diff", "diff.xlsx");
+};
+
+// the compare result as a self-contained colored webpage — same aligned
+// tables and colors as on screen, every filtered row (no 500-row cap)
+$("btnHtml").onclick = () => {
+  const { results, unL, unR } = state.lastResults;
+  const pass = r => state.filter === "all" ||
+    (state.filter === "diff" ? r.kind !== "equal" : r.kind === "equal");
+  const tot = { equal: 0, different: 0, leftOnly: 0, rightOnly: 0, important: 0, unimportant: 0 };
+  results.forEach(sr => Object.keys(tot).forEach(k => tot[k] += sr.stats[k]));
+  // report rows don't need interactive attributes — stripping them keeps
+  // the file a lot smaller on large sheets
+  const strip = s => s.replace(/ (data-[a-z-]+|title)="[^"]*"/g, "");
+  const sec = [];
+  unL.forEach(n => sec.push(`<h2 class="sheet">Sheet only in LEFT: ${esc(n)}</h2>`));
+  unR.forEach(n => sec.push(`<h2 class="sheet">Sheet only in RIGHT: ${esc(n)}</h2>`));
+  for (const sr of results) {
+    const [exL, exR] = curHides(sr.name);
+    const g = buildGridRows(sr, sr.results.filter(pass),
+      new Set([...sr.hideL, ...exL]), new Set([...sr.hideR, ...exR]));
+    sec.push(`<h2 class="sheet">${esc(sr.name)}</h2>
+      <small>same ${sr.stats.equal} · different ${sr.stats.different} · left-only ${sr.stats.leftOnly} · right-only ${sr.stats.rightOnly}` +
+      (sr.leftOnly.length ? ` · <span class="lo">left-only cols: ${esc(sr.leftOnly.join(", "))}</span>` : "") +
+      (sr.rightOnly.length ? ` · <span class="ro">right-only cols: ${esc(sr.rightOnly.join(", "))}</span>` : "") +
+      (sr.note ? ` · ${esc(sr.note)}` : "") + `</small>
+      <div class="prevSides">
+        <div class="prev"><div class="ptitle">LEFT — ${esc(state.Lname)} · ${esc(sr.name)}</div>` +
+          `<table class="prev"><tr><td class="rown">#</td>${strip(g.thL)}</tr>${strip(g.rowsL)}</table></div>
+        <div class="prev"><div class="ptitle">RIGHT — ${esc(state.Rname)} · ${esc(sr.name)}</div>` +
+          `<table class="prev"><tr><td class="rown">#</td>${strip(g.thR)}</tr>${strip(g.rowsR)}</table></div>
+      </div>`);
+  }
+  const css = `body{font:13px -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+      color:#1f2a3d;margin:0;padding:20px 26px;background:#f5f8fc}
+    h1{font-size:17px;margin:0 0 4px}
+    .meta{color:#5d6b82;font-size:12px;margin-bottom:14px}
+    .stat{display:inline-block;padding:4px 13px;margin:0 8px 6px 0;border:1px solid #dfe5ee;
+      border-radius:999px;background:#fff;font-size:12px}
+    .stat b{color:#2a53b8}.stat.imp b{color:#b00020}.stat.unimp b{color:#2458b3}
+    h2.sheet{margin:22px 0 4px;font-size:15px}
+    small{color:#5d6b82}
+    .legend span{display:inline-block;padding:2px 10px;border-radius:999px;font-size:11px;margin-right:6px}
+    .imp{background:#ffc9c9}.unimp{background:#c9e0ff}.lo{background:#ffe3b0}.ro{background:#c2f2da}
+    .prevSides{display:flex;gap:16px;align-items:flex-start}
+    .prev{flex:1;min-width:0;overflow:auto;border:1px solid #e3e8f0;border-radius:10px;
+      background:#fff;padding:8px}
+    .ptitle{font-weight:700;font-size:12px;color:#2a3a55;padding:4px 6px}
+    table.prev{border-collapse:collapse;font-size:11px}
+    table.prev td,table.prev th{border:1px solid #e6eaf1;padding:4px 8px;white-space:nowrap;
+      max-width:420px;overflow:hidden;text-overflow:ellipsis}
+    table.prev th{background:#f5f7fb;position:sticky;top:0;font-weight:700}
+    table.prev td.rown{background:#f5f7fb;color:#97a4b8}
+    table.prev td.rown.rdiff{background:#ffdada;color:#7a0000;font-weight:bold}
+    table.prev th.keycol{background:#ffe9a8}
+    table.prev td.keycell{background:#fff7dd}
+    table.prev th .keytag{font-size:9px;color:#7a5b00;border:1px solid #c8a415;
+      border-radius:999px;padding:0 5px;margin-left:4px}
+    table.prev th.hdimp{background:#ff9d9d}
+    table.prev th.hdunimp{background:#a9cffb}
+    table.prev th .difftag{font-size:9px;border-radius:999px;padding:0 5px;margin-left:4px;
+      color:#7a0000;border:1px solid #d99}
+    table.prev th .difftag.un{color:#003d80;border-color:#3a6ee0}
+    table.prev td.rowdiff{background:#fff0f0}
+    table.prev td.loB{background:#fff4e3}
+    table.prev td.roB{background:#e5fff2}`;
+  const doc = `<!doctype html><meta charset="utf-8"><title>Table Compare — diff</title>
+    <style>${css}</style>
+    <h1>Table Compare — diff report</h1>
+    <div class="meta">LEFT: ${esc(state.Lname)} &nbsp;·&nbsp; RIGHT: ${esc(state.Rname)} &nbsp;·&nbsp;
+      filter: ${state.filter} &nbsp;·&nbsp; ${new Date().toLocaleString()}</div>
+    <div>
+      <span class="stat">rows same: <b>${tot.equal}</b></span>
+      <span class="stat">rows different: <b>${tot.different}</b></span>
+      <span class="stat">left-only: <b>${tot.leftOnly}</b></span>
+      <span class="stat">right-only: <b>${tot.rightOnly}</b></span>
+      <span class="stat imp">important cells: <b>${tot.important}</b></span>
+      <span class="stat unimp">unimportant cells: <b>${tot.unimportant}</b></span>
+    </div>
+    <div class="legend"><span class="imp">important difference</span>
+      <span class="unimp">unimportant difference</span>
+      <span class="lo">left-only row</span><span class="ro">right-only row</span></div>
+    ${sec.join("\n")}
+    <div class="meta" style="margin-top:28px">Generated by Table Compare —
+      © 2026 MaanukotaGenNext</div>`;
+  const blob = new Blob([doc], { type: "text/html" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "diff.html"; a.click();
+  URL.revokeObjectURL(a.href);
+};
+
 $("btnReset").onclick = () => location.reload();
+
+// small in-memory dataset so a first-time visitor can see every feature
+// without hunting for files — covers same/diff/only rows, both sheets,
+// and a case diff that flips red→blue when "ignore case" is ticked
+function demoTables() {
+  const sales = (rows) => ({ name: "Sales", hasHeader: true,
+    headers: ["OrderID", "Region", "Product", "Units", "Revenue"], rows });
+  const targets = (rows) => ({ name: "Targets", hasHeader: true,
+    headers: ["Region", "Month", "Target"], rows });
+  return {
+    L: [sales([
+      [1001, "North", "7UP", 120, 240],
+      [1002, "South", "Pepsi", 85, 170],
+      [1003, "East", "Lays", 200, 400],
+      [1004, "West", "Doritos", 150, 300],
+      [1005, "North", "7UP", 90, 180],
+      [1006, "East", "Pepsi", 75, 150],
+      [1007, "South", "Lays", 60, 120],
+    ]), targets([["North", "Jan", 500], ["South", "Jan", 300], ["East", "Jan", 400]])],
+    R: [sales([
+      [1001, "North", "7UP", 120, 240],
+      [1002, "South", "PEPSI", 85, 170],
+      [1003, "East", "Lays", 205, 410],
+      [1004, "West", "Doritos", 150, 300],
+      [1005, "North", "7UP", 90, 181.5],
+      [1006, "East", "Pepsi", 75, 150],
+      [1008, "West", "Dew", 40, 80],
+    ]), targets([["North", "Jan", 520], ["South", "Jan", 300], ["East", "Jan", 400]])],
+  };
+}
+
+$("btnDemo").onclick = () => {
+  $("err").textContent = "";
+  const { L, R } = demoTables();
+  acceptTables(L, "demo_left.xlsx", "L");
+  acceptTables(R, "demo_right.xlsx", "R");
+};
 
 function buildGridRows(sr, shown, hideL = sr.hideL, hideR = sr.hideR) {
   const keyL = new Set(sr.keyL), keyR = new Set(sr.keyR);
@@ -1648,9 +1878,11 @@ function gbCols(lt, rt) {
   return cols;
 }
 
-function groupAgg(t, keyIdxs, numIdx) {
+async function groupAgg(t, keyIdxs, numIdx) {
   const m = new Map();
+  let yi = 0;
   for (const r of t.rows) {
+    if ((++yi & 16383) === 0) await tick();
     const k = keyIdxs.map(i => r[i] == null ? "" : String(r[i]).trim()).join("\x01");
     let e = m.get(k);
     if (!e) m.set(k, e = { n: 0, sums: numIdx.map(() => 0) });
@@ -1683,9 +1915,9 @@ function mergeTables(tables) {
 
 function initGroupBy() {
   $("gbWrap").style.display = "block";
-  const cur = $("optSheet").value;
+  const cur = new Set([$("optSheetL").value, $("optSheetR").value].filter(Boolean));
   $("gbSheets").innerHTML = gbSheetNames().map(n =>
-    `<span class="chip${!cur || n === cur ? " on" : ""}" data-v="${esc(n)}">${esc(n)}</span>`).join("");
+    `<span class="chip${!cur.size || cur.has(n) ? " on" : ""}" data-v="${esc(n)}">${esc(n)}</span>`).join("");
   $("gbSheets").querySelectorAll(".chip").forEach(ch =>
     ch.onclick = () => { ch.classList.toggle("on"); gbPopulate(); });
   gbPopulate();
@@ -1698,7 +1930,8 @@ function gbPopulate() {
   const rts = (state.R || []).filter(t => sel.has(t.name));
   if (!lts.length && !rts.length) {
     gbState.lt = gbState.rt = null; gbState.cols = []; gbState.numCols = [];
-    gbState.lastXlsx = null; $("btnGbXlsx").disabled = true; $("btnGbHtml").disabled = true;
+    gbState.lastXlsx = null;
+    $("btnGbCsv").disabled = $("btnGbXlsx").disabled = $("btnGbHtml").disabled = true;
     $("gbKeys").innerHTML = ""; $("gbNums").innerHTML = "";
     $("gbOut").innerHTML = `<p class="muted">select at least one sheet</p>`;
     return;
@@ -1745,7 +1978,7 @@ function gbPaintOrder() {
   });
 }
 
-function gbRender() {
+async function gbRender() {
   const { lt, rt, cols, numCols } = gbState;
   const sel = [...$("gbNums").querySelectorAll(".chip.on")].map(ch => +ch.dataset.i);
   const sums = sel.map(i => numCols[i]);
@@ -1753,13 +1986,14 @@ function gbRender() {
   // only aggregate if it has all of them
   const keySel = gbState.keyOrder.filter(i => cols[i]);
   if (!keySel.length) {
-    gbState.lastXlsx = null; $("btnGbXlsx").disabled = true; $("btnGbHtml").disabled = true;
+    gbState.lastXlsx = null;
+    $("btnGbCsv").disabled = $("btnGbXlsx").disabled = $("btnGbHtml").disabled = true;
     $("gbOut").innerHTML = `<p class="muted">pick one or more group-by columns</p>`; return;
   }
   const kcs = keySel.map(i => cols[i]);
   const lKeys = kcs.map(c => c.l), rKeys = kcs.map(c => c.r);
-  const aggL = lt && lKeys.every(i => i !== null) ? groupAgg(lt, lKeys, sums.map(c => c.l)) : null;
-  const aggR = rt && rKeys.every(i => i !== null) ? groupAgg(rt, rKeys, sums.map(c => c.r)) : null;
+  const aggL = lt && lKeys.every(i => i !== null) ? await groupAgg(lt, lKeys, sums.map(c => c.l)) : null;
+  const aggR = rt && rKeys.every(i => i !== null) ? await groupAgg(rt, rKeys, sums.map(c => c.r)) : null;
   const tol = +$("optNT").value || 0;
   const keys = new Set();
   if (aggL) for (const k of aggL.keys()) keys.add(k);
@@ -1830,20 +2064,8 @@ function gbRender() {
              (rt ? (r !== null ? `<td class="num">${fmtN(r)}</td>` : dash) : "") +
              (lt && rt ? (d !== null ? `<td class="num ${flag ? "dz" : "ok"}">${fmtN(d)}</td>` : dash) : "");
     }).join("") + `</tr>`;
-  xrows.push([{ v: `TOTAL (${sorted.length} groups)`, s: 4 },
-    ...Array(keySel.length - 1).fill({ v: "", s: 4 }),
-    ...(lt ? [{ v: totL.n, s: 4 }] : []), ...(rt ? [{ v: totR.n, s: 4 }] : []),
-    ...sums.flatMap((c, x) => {
-      const l = c.l !== null ? totL.sums[x] : null;
-      const r = c.r !== null ? totR.sums[x] : null;
-      const { d, flag } = normD(l, r);
-      return [...(lt ? [{ v: l ?? "", s: 4 }] : []),
-              ...(rt ? [{ v: r ?? "", s: 4 }] : []),
-              ...(lt && rt ? [{ v: d ?? "", s: d === null ? 4 : (flag ? 2 : 3) }] : [])];
-    })]);
   gbState.lastXlsx = xrows;
-  $("btnGbXlsx").disabled = false;
-  $("btnGbHtml").disabled = false;
+  $("btnGbCsv").disabled = $("btnGbXlsx").disabled = $("btnGbHtml").disabled = false;
   const missing = (lt && lKeys.some(i => i === null) ? "LEFT file lacks a selected group-by column. " : "") +
                   (rt && rKeys.some(i => i === null) ? "RIGHT file lacks a selected group-by column." : "");
   $("gbOut").innerHTML = `<table class="prev gb">${head}${tot}${shownBody.join("")}</table>` +
@@ -1894,27 +2116,34 @@ function makeZip(entries) {
   return new Blob([...out, ...cds, eocd.buffer]);
 }
 
-// style indexes: 0 plain, 1 header, 2 red (mismatch), 3 green (reconciled), 4 total
+// style indexes: 0 plain, 1 header, 2 red (mismatch), 3 green (reconciled), 4 total,
+// 5 blue fill (unimportant diff), 6 orange fill (left-only), 7 green fill (right-only)
 const XLSX_STYLE = `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
   `<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font>` +
   `<font><b/><sz val="11"/><name val="Calibri"/></font>` +
   `<font><b/><color rgb="FF7A0000"/><sz val="11"/><name val="Calibri"/></font>` +
   `<font><b/><color rgb="FF0A6B2F"/><sz val="11"/><name val="Calibri"/></font></fonts>` +
-  `<fills count="6"><fill><patternFill/></fill><fill><patternFill patternType="gray125"/></fill>` +
+  `<fills count="9"><fill><patternFill/></fill><fill><patternFill patternType="gray125"/></fill>` +
   `<fill><patternFill patternType="solid"><fgColor rgb="FFF2F5FA"/><bgColor indexed="64"/></patternFill></fill>` +
   `<fill><patternFill patternType="solid"><fgColor rgb="FFFFDADA"/><bgColor indexed="64"/></patternFill></fill>` +
   `<fill><patternFill patternType="solid"><fgColor rgb="FFC9F5D4"/><bgColor indexed="64"/></patternFill></fill>` +
-  `<fill><patternFill patternType="solid"><fgColor rgb="FFEEF3FB"/><bgColor indexed="64"/></patternFill></fill></fills>` +
+  `<fill><patternFill patternType="solid"><fgColor rgb="FFEEF3FB"/><bgColor indexed="64"/></patternFill></fill>` +
+  `<fill><patternFill patternType="solid"><fgColor rgb="FFC9E0FF"/><bgColor indexed="64"/></patternFill></fill>` +
+  `<fill><patternFill patternType="solid"><fgColor rgb="FFFFE3B0"/><bgColor indexed="64"/></patternFill></fill>` +
+  `<fill><patternFill patternType="solid"><fgColor rgb="FFC2F2DA"/><bgColor indexed="64"/></patternFill></fill></fills>` +
   `<borders count="1"><border/></borders>` +
   `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-  `<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
+  `<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
   `<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>` +
   `<xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>` +
   `<xf numFmtId="0" fontId="3" fillId="4" borderId="0" xfId="0" applyFont="1" applyFill="1"/>` +
-  `<xf numFmtId="0" fontId="1" fillId="5" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>` +
+  `<xf numFmtId="0" fontId="1" fillId="5" borderId="0" xfId="0" applyFont="1" applyFill="1"/>` +
+  `<xf numFmtId="0" fontId="0" fillId="6" borderId="0" xfId="0" applyFill="1"/>` +
+  `<xf numFmtId="0" fontId="0" fillId="7" borderId="0" xfId="0" applyFill="1"/>` +
+  `<xf numFmtId="0" fontId="0" fillId="8" borderId="0" xfId="0" applyFill="1"/></cellXfs>` +
   `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
-const XLSX_PARTS = {
+const XLSX_PARTS = sheetName => ({
   "[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
     `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
     `<Default Extension="xml" ContentType="application/xml"/>` +
@@ -1925,11 +2154,11 @@ const XLSX_PARTS = {
     `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
   "xl/workbook.xml": `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ` +
     `xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
-    `<sheets><sheet name="GroupBy" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    `<sheets><sheet name="${esc(sheetName)}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
   "xl/_rels/workbook.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
     `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>` +
     `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
-};
+});
 
 // xrows: [[{v, s}, ...], ...] → worksheet XML (numbers stay numeric, text is inline)
 function xlsxSheetXml(xrows) {
@@ -1945,17 +2174,34 @@ function xlsxSheetXml(xrows) {
     `</sheetData></worksheet>`;
 }
 
-$("btnGbXlsx").onclick = () => {
-  const xrows = gbState.lastXlsx;
-  if (!xrows) return;
+// build + download a .xlsx from xrows (used by both group-by and diff exports)
+function dlXlsx(xrows, sheetName, fileName) {
   const enc = new TextEncoder(), decl = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n`;
-  const entries = Object.entries({ ...XLSX_PARTS,
+  const entries = Object.entries({ ...XLSX_PARTS(sheetName),
     "xl/styles.xml": XLSX_STYLE,
     "xl/worksheets/sheet1.xml": xlsxSheetXml(xrows),
   }).map(([name, xml]) => ({ name, data: enc.encode(decl + xml) }));
   const blob = makeZip(entries);
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = "groupby.xlsx"; a.click();
+  a.href = URL.createObjectURL(blob); a.download = fileName; a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+$("btnGbXlsx").onclick = () => {
+  const xrows = gbState.lastXlsx;
+  if (!xrows) return;
+  dlXlsx(xrows, "GroupBy", "groupby.xlsx");
+};
+
+// same summary as plain CSV (no colors — Excel/Sheets/pandas friendly)
+$("btnGbCsv").onclick = () => {
+  const xrows = gbState.lastXlsx;
+  if (!xrows) return;
+  const cell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const blob = new Blob([xrows.map(r => r.map(c => cell(c.v)).join(",")).join("\n")],
+                        { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "groupby.csv"; a.click();
   URL.revokeObjectURL(a.href);
 };
 
@@ -1972,12 +2218,24 @@ $("btnGbHtml").onclick = () => {
     tr.tot td{background:#eef3fb;font-weight:bold}
     .muted{color:#8a93a3}`;
   const doc = `<!doctype html><meta charset="utf-8"><title>Group-by summary</title>` +
-    `<style>${css}</style><h3>Group-by summary</h3>${t.outerHTML}`;
+    `<style>${css}</style><h3>Group-by summary</h3>${t.outerHTML}` +
+    `<p class="muted">Generated by Table Compare — © 2026 MaanukotaGenNext</p>`;
   const blob = new Blob([doc], { type: "text/html" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = "groupby.html"; a.click();
   URL.revokeObjectURL(a.href);
 };
+
+// hosted copy: cache the page for offline use / "install to home screen"
+// (skipped on file:// — a downloaded copy already works offline)
+if ("serviceWorker" in navigator && /^https?:/.test(location.protocol))
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+
+// visible attribution — travels with any copied page
+const credit = document.createElement("footer");
+credit.className = "appfoot";
+credit.textContent = `Table Compare · © 2026 MaanukotaGenNext · free to use`;
+document.body.appendChild(credit);
 </script>
 </body>
 </html>

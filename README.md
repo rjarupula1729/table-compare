@@ -1,5 +1,9 @@
 # table-compare — local Beyond Compare "Table Compare" for Excel/CSV
 
+> **License:** free to use for any purpose; source is visible for
+> transparency but may not be copied, rehosted, or rebranded — see
+> [`LICENSE`](LICENSE).
+
 Replicates the parts of Beyond Compare you use for `.xlsx` / `.csv`
 comparison — two ways to run it:
 
@@ -12,9 +16,19 @@ hosted copy: <https://rjarupula1729.github.io/table-compare/>.
 Sheets and CSVs are **streamed while parsing**, so files with hundreds of
 thousands of rows (sheet XML or CSV larger than JS's ~512M-char string
 limit) load fine — tested to ~7M rows. The practical limit is how many
-parsed rows fit in browser memory.
+parsed rows fit in browser memory. Large parses show a live row count,
+and long compares yield so the page stays responsive.
+
+**Works fully offline.** A downloaded `compare.html` runs with zero
+network — it's a single self-contained file. The hosted copy also caches
+itself after the first visit (service worker), so the site and its
+"install to home screen / dock" option keep working without a connection.
 
 ### Quick start
+
+No files handy? Click **Try demo data** in the options bar — it loads a
+small built-in dataset that shows same/diff/only rows, multiple sheets,
+and the group-by panel in one click.
 
 1. Drop your **LEFT** and **RIGHT** files onto the two panels — or just
    **one file** to preview its raw data and run group-by validation on it.
@@ -31,14 +45,22 @@ comparison re-runs by itself.
 
 **Options bar**
 
-- *Sheet* — pick which sheet to configure/preview, or `All / auto` to
-  compare every sheet (matched by name).
+- *Sheet L / Sheet R* — pick which sheet to compare **per file** (sheets
+  can have different names on each side), or leave `All / auto` to pair
+  every sheet by name.
 - *Numeric / Date tolerance* — differences within tolerance count as
   unimportant (blue), never red.
 - *ignore case / ignore whitespace* — same idea for text cells.
 - *no header row* — treat the first row as data (applies once, safely).
+- *Try demo data* — loads a built-in sample to explore every feature.
 - *Export diff CSV* — the full machine-readable diff, every row.
+- *Export diff Excel* — the same diff as a colored `.xlsx` (orange =
+  left-only, green = right-only, red/blue severity).
+- *Export diff HTML* — the compare view as a self-contained colored
+  webpage (same aligned tables and colors as on screen, every row).
 - *Reset* — start over.
+- Options (tolerances, ignore-case, etc.) are remembered in your browser
+  between visits via `localStorage` — nothing is sent anywhere.
 
 **Columns strip** (horizontal cards, scroll left→right)
 
@@ -90,8 +112,9 @@ comparison re-runs by itself.
   (~1e-9 of the magnitude), plus your numeric tolerance applies.
 - **Download Excel** exports the summary as `.xlsx` with the same
   red/green coloring, one column per group-by field (great for sharing or
-  auditing). **Download HTML** exports the colored table as a webpage.
-  Both run fully in the browser — no libraries, works offline.
+  auditing). **Download CSV** exports the same rows as plain text.
+  **Download HTML** exports the colored table as a webpage.
+  All run fully in the browser — no libraries, works offline.
 
 ### Colors
 

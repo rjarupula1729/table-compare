@@ -1,0 +1,13 @@
+{
+  "name": "Table Compare — local Beyond Compare for Excel/CSV",
+  "short_name": "TableCompare",
+  "description": "Compare Excel and CSV files, or group-by validate a single file — 100% in your browser, works offline.",
+  "start_url": "./compare.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef2f7",
+  "theme_color": "#16305f",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
