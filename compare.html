@@ -291,7 +291,6 @@
   <label class="chk"><input type="checkbox" id="optIW"> ignore whitespace</label>
   <label class="chk"><input type="checkbox" id="optNoHdr"> no header row</label>
   <label>Find <input id="optFind" type="search" placeholder="key value…"></label>
-  <button id="btnDemo">Try demo data</button>
   <button id="btnCsv" disabled>Export diff CSV</button>
   <button id="btnXlsx" disabled>Export diff Excel</button>
   <button id="btnHtml" disabled>Export diff HTML</button>
@@ -1198,7 +1197,7 @@ function syncHScroll(src, dst, maps) {
   }));
 }
 
-// shared post-load path — used by file drops and the demo data
+// shared post-load path — used by both file drops
 function acceptTables(tables, name, side) {
   state[side] = tables;
   state[side + "name"] = name;
@@ -1735,43 +1734,6 @@ $("btnHtml").onclick = () => {
 };
 
 $("btnReset").onclick = () => location.reload();
-
-// small in-memory dataset so a first-time visitor can see every feature
-// without hunting for files — covers same/diff/only rows, both sheets,
-// and a case diff that flips red→blue when "ignore case" is ticked
-function demoTables() {
-  const sales = (rows) => ({ name: "Sales", hasHeader: true,
-    headers: ["OrderID", "Region", "Product", "Units", "Revenue"], rows });
-  const targets = (rows) => ({ name: "Targets", hasHeader: true,
-    headers: ["Region", "Month", "Target"], rows });
-  return {
-    L: [sales([
-      [1001, "North", "7UP", 120, 240],
-      [1002, "South", "Pepsi", 85, 170],
-      [1003, "East", "Lays", 200, 400],
-      [1004, "West", "Doritos", 150, 300],
-      [1005, "North", "7UP", 90, 180],
-      [1006, "East", "Pepsi", 75, 150],
-      [1007, "South", "Lays", 60, 120],
-    ]), targets([["North", "Jan", 500], ["South", "Jan", 300], ["East", "Jan", 400]])],
-    R: [sales([
-      [1001, "North", "7UP", 120, 240],
-      [1002, "South", "PEPSI", 85, 170],
-      [1003, "East", "Lays", 205, 410],
-      [1004, "West", "Doritos", 150, 300],
-      [1005, "North", "7UP", 90, 181.5],
-      [1006, "East", "Pepsi", 75, 150],
-      [1008, "West", "Dew", 40, 80],
-    ]), targets([["North", "Jan", 520], ["South", "Jan", 300], ["East", "Jan", 400]])],
-  };
-}
-
-$("btnDemo").onclick = () => {
-  $("err").textContent = "";
-  const { L, R } = demoTables();
-  acceptTables(L, "demo_left.xlsx", "L");
-  acceptTables(R, "demo_right.xlsx", "R");
-};
 
 // Find box: Enter jumps the record inspector + preview to the first
 // record (in filter order) whose key or any cell contains the text

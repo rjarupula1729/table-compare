@@ -27,10 +27,6 @@ itself after the first visit (service worker), so the site and its
 
 ### Quick start
 
-No files handy? Click **Try demo data** in the options bar — it loads a
-small built-in dataset that shows same/diff/only rows, multiple sheets,
-and the group-by panel in one click.
-
 1. Drop your **LEFT** and **RIGHT** files onto the two panels — or just
    **one file** to preview its raw data and run group-by validation on it.
 2. With two files, the tool **auto-detects the key column(s)** that
@@ -58,7 +54,6 @@ comparison re-runs by itself.
 - Options (tolerances, ignore-case) **and your column mappings**
   (key / unimp / remaps per file pair) are remembered in your browser
   via `localStorage` — nothing is sent anywhere.
-- *Try demo data* — loads a built-in sample to explore every feature.
 - *Export diff CSV* — the full machine-readable diff, every row.
 - *Export diff Excel* — the same diff as a colored `.xlsx` (orange =
   left-only, green = right-only, red/blue severity).
