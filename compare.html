@@ -82,7 +82,7 @@
           box-shadow:var(--shadow); margin-bottom:16px; }
   .opts label { display:flex; flex-direction:column; gap:4px; font-size:10.5px;
                 color:var(--mut); font-weight:700; text-transform:uppercase; letter-spacing:.5px; }
-  .opts input[type=text], .opts input[type=number], .opts select {
+  .opts input[type=text], .opts input[type=number], .opts input[type=search], .opts select {
     font:inherit; font-weight:400; text-transform:none; letter-spacing:0;
     padding:6px 10px; border:1px solid var(--bd); border-radius:8px; width:170px;
     background:#fbfcfe; color:var(--ink); transition:border-color .15s, box-shadow .15s; }
@@ -289,6 +289,7 @@
   <label class="chk"><input type="checkbox" id="optIC"> ignore case</label>
   <label class="chk"><input type="checkbox" id="optIW"> ignore whitespace</label>
   <label class="chk"><input type="checkbox" id="optNoHdr"> no header row</label>
+  <label>Find <input id="optFind" type="search" placeholder="key value…"></label>
   <button id="btnDemo">Try demo data</button>
   <button id="btnCsv" disabled>Export diff CSV</button>
   <button id="btnXlsx" disabled>Export diff Excel</button>
@@ -332,8 +333,7 @@
   <div class="pscroll" style="max-height:50vh"><div id="gbOut"></div></div>
 </div>
 
-<script>
-"use strict";
+<script type="text/worker" id="engineSrc">
 /* ================================================================
    Minimal XLSX reader (zip + XML) — no external libraries.
    Mirrors BC's "conversion" step: sheets -> rows of cell values.
@@ -884,6 +884,7 @@ async function compareSheet(left, right, keyCols, o, cfg) {
   };
 
   const aligned = [];
+  let dupKeyL = 0, dupKeyR = 0;
   if (useKeys) {
     const byKey = new Map();
     rrows.forEach((r, j) => {
@@ -891,6 +892,15 @@ async function compareSheet(left, right, keyCols, o, cfg) {
       if (!byKey.has(k)) byKey.set(k, []);
       byKey.get(k).push(j);
     });
+    // non-unique keys silently mis-pair: first match wins and the leftover
+    // copies surface as left/right-only rows — surface the count instead
+    const dupOf = (rows, idx) => {
+      const c = new Map();
+      rows.forEach(r => { const k = keyOf(null, r, idx); c.set(k, (c.get(k) || 0) + 1); });
+      let d = 0; for (const n of c.values()) if (n > 1) d++;
+      return d;
+    };
+    dupKeyL = dupOf(lrows, lk); dupKeyR = dupOf(rrows, rk);
     const consumed = new Set();
     lrows.forEach((r, i) => {
       const q = byKey.get(keyOf(left, r, lk));
@@ -912,7 +922,8 @@ async function compareSheet(left, right, keyCols, o, cfg) {
   }
 
   const results = [];
-  const stats = { equal: 0, different: 0, leftOnly: 0, rightOnly: 0, important: 0, unimportant: 0 };
+  const stats = { equal: 0, different: 0, leftOnly: 0, rightOnly: 0, important: 0, unimportant: 0,
+                  dupKeyL, dupKeyR };
   const rowNum = (idx, hasHdr) => idx + (hasHdr ? 2 : 1);
   let yi = 0;
   for (const [li, rj] of aligned) {
@@ -952,12 +963,158 @@ async function compareSheet(left, right, keyCols, o, cfg) {
            hasHeaderL: left.hasHeader, hasHeaderR: right.hasHeader };
 }
 
+function stripHeader(t) {
+  t.rows = [t.headers.map(h => h || null)].concat(t.rows);
+  t.headers = Array(t.headers.length || Math.max(0, ...t.rows.map(r => r.length))).fill("");
+  t.hasHeader = false;
+}
+
+async function groupAgg(t, keyIdxs, numIdx) {
+  const m = new Map();
+  let yi = 0;
+  for (const r of t.rows) {
+    if ((++yi & 16383) === 0) await tick();
+    const k = keyIdxs.map(i => r[i] == null ? "" : String(r[i]).trim()).join("\x01");
+    let e = m.get(k);
+    if (!e) m.set(k, e = { n: 0, sums: numIdx.map(() => 0) });
+    e.n++;
+    for (let x = 0; x < numIdx.length; x++) {
+      if (numIdx[x] === null) continue;
+      const v = toNumber(r[numIdx[x]]);
+      if (v !== null) e.sums[x] += v;
+    }
+  }
+  return m;
+}
+
+/* ---------- worker protocol ----------
+   commands: load {file} -> progress/tables | compare {jobs,o} -> progress/results
+             agg {table,keys,nums} -> agg.  errors -> error. */
+self.onmessage = async e => {
+  const m = e.data, id = m.id;
+  const post = (type, extra) => self.postMessage(Object.assign({ id, type }, extra));
+  try {
+    if (m.cmd === "load") {
+      const tables = await loadFile(m.file, n => post("progress", { rows: n }));
+      post("tables", { tables });
+    } else if (m.cmd === "compare") {
+      const results = [];
+      for (const j of m.jobs) {
+        if (m.o.noHeader) [j.l, j.r].forEach(t => { if (t.hasHeader) stripHeader(t); });
+        results.push(await compareSheet(j.l, j.r, [], m.o, j.cfg));
+        post("progress", { rows: results.length });
+      }
+      post("results", { results });
+    } else if (m.cmd === "agg") {
+      const a = await groupAgg(m.table, m.keys, m.nums);
+      post("agg", { entries: [...a.entries()] });
+    } else {
+      throw new Error("unknown command " + m.cmd);
+    }
+  } catch (err) { post("error", { message: err.message || String(err) }); }
+};
+</script>
+
+<script>
+"use strict";
 /* ================================================================
-   UI
+   UI — the heavy engine (parsing, comparing, grouping) lives in the
+   text/worker block above and runs on a background thread.
+   Small helpers the UI itself needs are duplicated below.
    ================================================================ */
+
+const EQUAL = 0, UNIMPORTANT = 1, IMPORTANT = 2;
+const disp = v => {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "number" && Number.isInteger(v)) return String(v);
+  return String(v);
+};
+const NUM_RE = /^[+-]?[\d,]*\.?\d+([eE][+-]?\d+)?$/;
+function toNumber(v) {
+  if (typeof v === "number") return v;
+  if (typeof v !== "string") return null;
+  let s = v.trim().replace(/,/g, "").replace(/^[$£€¥]/, "");
+  return NUM_RE.test(s) ? +s : null;
+}
+// pair left/right columns by header name (exact, then case-insensitive)
+function alignColumns(l, r) {
+  const lookup = new Map();
+  r.headers.forEach((h, j) => {
+    if (!lookup.has(h)) lookup.set(h, j);
+    const k = h.toLowerCase();
+    if (!lookup.has(k)) lookup.set(k, j);
+  });
+  const used = new Set(), pairs = [], leftOnly = [];
+  l.headers.forEach((h, i) => {
+    let j = lookup.get(h);
+    if (j === undefined) j = lookup.get(h.toLowerCase());
+    if (j !== undefined && !used.has(j)) { pairs.push([i, j]); used.add(j); }
+    else { pairs.push([i, null]); leftOnly.push(h || `col${i+1}`); }
+  });
+  const rightOnly = r.headers.map((h, j) => used.has(j) ? null : (h || `col${j+1}`)).filter(x => x);
+  return { pairs, leftOnly, rightOnly };
+}
 
 const state = { L: null, R: null, Lname: "", Rname: "", lastResults: null,
                 colCfg: {}, colCfgR: {}, filter: "all", selBySheet: {} };
+
+/* ------- engine worker -------
+   standalone build (compare.html): the engine source lives in the
+   text/worker script block above — a Blob-URL worker keeps the page a
+   single self-contained file and works from file:// too.
+   split build (index.html): no inline block — engine.js loads as a real
+   worker (requires http(s) hosting).
+   If Worker is unavailable the inline source runs on the main thread. */
+const srcEl = document.getElementById("engineSrc");
+let engine = null, engDirect = null;
+try {
+  engine = srcEl
+    ? new Worker(URL.createObjectURL(new Blob([srcEl.textContent], { type: "text/javascript" })))
+    : new Worker("engine.js");
+} catch (e) { engine = null; }
+if (!engine && srcEl)
+  engDirect = new Function(srcEl.textContent +
+    ";return {loadFile,compareSheet,groupAgg,stripHeader};")();
+let engSeq = 0;
+const engReqs = new Map();
+if (engine) engine.onmessage = e => {
+  const m = e.data, r = engReqs.get(m.id);
+  if (!r) return;
+  if (m.type === "progress") { if (r.progress) r.progress(m.rows); return; }
+  engReqs.delete(m.id);
+  if (m.type === "error") r.reject(new Error(m.message)); else r.resolve(m);
+};
+async function eng(payload, progress) {
+  if (!engine && !engDirect)
+    throw new Error("compare engine unavailable — use the standalone compare.html");
+  if (engDirect) {                       // no Worker support — run inline
+    if (payload.cmd === "load")
+      return { tables: await engDirect.loadFile(payload.file, progress) };
+    if (payload.cmd === "compare") {
+      const cl = t => ({ ...t, headers: t.headers.slice(), rows: t.rows.map(r => r.slice()) });
+      const results = [];
+      for (const j of payload.jobs) {
+        let l = j.l, r = j.r;
+        if (payload.o.noHeader) {
+          l = cl(l); r = cl(r);
+          if (l.hasHeader) engDirect.stripHeader(l);
+          if (r.hasHeader) engDirect.stripHeader(r);
+        }
+        results.push(await engDirect.compareSheet(l, r, [], payload.o, j.cfg));
+        if (progress) progress(results.length);
+      }
+      return { results };
+    }
+    if (payload.cmd === "agg")
+      return { entries: [...(await engDirect.groupAgg(payload.table, payload.keys, payload.nums)).entries()] };
+    throw new Error("unknown command " + payload.cmd);
+  }
+  const id = ++engSeq;
+  return new Promise((resolve, reject) => {
+    engReqs.set(id, { resolve, reject, progress });
+    engine.postMessage(Object.assign({ id }, payload));
+  });
+}
 
 // column config is keyed by the LEFT sheet name — if that sheet gets
 // re-paired with a different RIGHT sheet (per-side sheet pickers), the old
@@ -1051,16 +1208,16 @@ function acceptTables(tables, name, side) {
     tables.map(t => `${t.name}: ${t.rows.length} rows × ${t.headers.length} cols`).join("   |   ");
   refreshSheets();
   if (state.L || state.R) initGroupBy();                          // group-by works on one file too
-  if (state.L && state.R) scheduleCompare();                      // compare goes live once both files are in
+  if (state.L && state.R) { loadCfgs(); scheduleCompare(); }      // compare goes live once both files are in
 }
 
 async function pick(file, side) {
   $("err").textContent = "";
   try {
     $("meta" + side).textContent = "reading…";
-    const tables = await loadFile(file,
+    const m = await eng({ cmd: "load", file },
       n => { $("meta" + side).textContent = `reading… ${n.toLocaleString("en-US")} rows`; });
-    acceptTables(tables, file.name, side);
+    acceptTables(m.tables, file.name, side);
   } catch (e) {
     $("meta" + side).textContent = "";
     $("err").textContent = `Failed to read ${file.name}: ${e.message}`;
@@ -1329,11 +1486,6 @@ function getOptions() {
   };
 }
 
-function stripHeader(t) {
-  t.rows = [t.headers.map(h => h || null)].concat(t.rows);
-  t.headers = Array(t.headers.length || Math.max(0, ...t.rows.map(r => r.length))).fill("");
-  t.hasHeader = false;
-}
 
 // remember the user's comparison options between visits
 const OPTS_KEY = "tc_opts_v1";
@@ -1355,21 +1507,57 @@ function restoreOpts() {
 }
 restoreOpts();
 
+// column mappings (key / unimp / remap choices) persist per file pair —
+// reload the same two files later and your setup comes back (files
+// themselves are never stored — only the config)
+const CFG_KEY = "tc_cfgs_v1";
+const cfgPairKey = () => state.Lname + "⇄" + state.Rname;
+function saveCfgs() {
+  if (!state.Lname || !state.Rname) return;
+  try {
+    const all = JSON.parse(localStorage.getItem(CFG_KEY) || "{}");
+    all[cfgPairKey()] = { colCfg: state.colCfg, colCfgR: state.colCfgR };
+    const ks = Object.keys(all);
+    while (ks.length > 10) delete all[ks.shift()];   // keep the map small
+    localStorage.setItem(CFG_KEY, JSON.stringify(all));
+  } catch (e) {}
+}
+function loadCfgs() {
+  if (!state.Lname || !state.Rname) return;
+  try {
+    const all = JSON.parse(localStorage.getItem(CFG_KEY) || "{}");
+    const e = all[cfgPairKey()];
+    if (!e) return;
+    for (const [k, rows] of Object.entries(e.colCfg || {})) {
+      const lt = (state.L || []).find(t => t.name === k);
+      // drop saved config whose column indexes can't exist in this sheet
+      if (!lt || rows.some(rw => (rw.l ?? -1) >= lt.headers.length)) continue;
+      state.colCfg[k] = rows;
+      state.colCfgR[k] = (e.colCfgR || {})[k];
+    }
+  } catch (e) {}
+}
+
 // every option change re-compares live — no Compare button needed
 ["optSheetL", "optSheetR", "optNT", "optDT", "optIC", "optIW", "optNoHdr"].forEach(id =>
   $(id).onchange = () => { if (id.startsWith("optSheet")) renderColMap(); saveOpts();
     if (state.L && state.R) scheduleCompare(); });
 
-// debounce live re-compares so rapid key/unimp changes coalesce into one run
-let cmpTimer = null;
+// debounce live re-compares so rapid key/unimp changes coalesce into one run;
+// a compare already in flight queues exactly one more run (never overlaps)
+let cmpTimer = null, cmpBusy = false, cmpAgain = false;
 function scheduleCompare() {
   if (!state.L || !state.R) return;
   $("busy").style.display = "";
   clearTimeout(cmpTimer);
   cmpTimer = setTimeout(async () => {
+    if (cmpBusy) { cmpAgain = true; return; }
+    cmpBusy = true;
     await runCompare();
+    cmpBusy = false;
     $("busy").textContent = "comparing…";
     $("busy").style.display = "none";
+    if (cmpAgain) { cmpAgain = false; scheduleCompare(); }
   }, 250);
 }
 
@@ -1377,12 +1565,7 @@ async function runCompare(doScroll) {
   if (!state.L || !state.R) return;
   $("err").textContent = "";
   const o = getOptions();
-  // work on copies so re-running Compare is clean
-  const clone = t => ({ ...t, headers: t.headers.slice(), rows: t.rows.map(r => r.slice()) });
-  let L = state.L.map(clone), R = state.R.map(clone);
-  // stripHeader rewrites the table — only once per table, since live
-  // re-compares can re-enter here many times
-  if (o.noHeader) [...L, ...R].forEach(t => { if (t.hasHeader) stripHeader(t); });
+  let L = state.L, R = state.R;
   if (o.sheetL) L = L.filter(t => t.name === o.sheetL);
   if (o.sheetR) R = R.filter(t => t.name === o.sheetR);
   if (o.sheetL && !L.length) { $("err").textContent = `Sheet "${o.sheetL}" not in the LEFT file`; return; }
@@ -1399,27 +1582,25 @@ async function runCompare(doScroll) {
     }
     unR = [...byName.values()].map(t => t.name);
   }
-  let done = 0;
-  const results = await Promise.all(pairs.map(async ([l, r]) => {
+  const jobs = pairs.map(([l, r]) => {
     // sheets never configured in the panel still get the default
     // first-column key — much faster than content alignment
     const cfgRows = cfgFor(l, r);
-    const cfg = {
+    return { l, r, cfg: {
       pairs: cfgRows.map(rw => [rw.l, rw.r, rw.unimp]),
       keys: cfgRows.filter(rw => rw.key && !rw.unimp && rw.l !== null && rw.r !== null)
                    .map(rw => [rw.l, rw.r]),
-    };
-    const sr = await compareSheet(l, r, [], o, cfg);
-    $("busy").textContent = pairs.length > 1 ? `comparing… ${++done}/${pairs.length} sheets` : "comparing…";
-    return sr;
-  }));
+    }};
+  });
+  const m = await eng({ cmd: "compare", jobs, o },
+    n => { $("busy").textContent = pairs.length > 1 ? `comparing… ${n}/${pairs.length} sheets` : "comparing…"; });
+  const results = m.results;
   state.lastResults = { results, unL, unR, o };
   state.selBySheet = {};
   render(results, unL, unR, !!doScroll);
   renderColMap();
-  $("btnCsv").disabled = false;
-  $("btnXlsx").disabled = false;
-  $("btnHtml").disabled = false;
+  $("btnCsv").disabled = $("btnXlsx").disabled = $("btnHtml").disabled = false;
+  saveCfgs();
 }
 
 $("btnCsv").onclick = () => {
@@ -1590,6 +1771,30 @@ $("btnDemo").onclick = () => {
   acceptTables(L, "demo_left.xlsx", "L");
   acceptTables(R, "demo_right.xlsx", "R");
 };
+
+// Find box: Enter jumps the record inspector + preview to the first
+// record (in filter order) whose key or any cell contains the text
+$("optFind").addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  const q = e.target.value.trim().toLowerCase();
+  if (!q || !state.lastResults) return;
+  const match = r =>
+    (r.key || "").toLowerCase().includes(q) ||
+    (r.left || []).some(v => disp(v).toLowerCase().includes(q)) ||
+    (r.right || []).some(v => disp(v).toLowerCase().includes(q));
+  for (const sr of state.lastResults.results) {
+    const hit = sr.results.filter(passRow).find(match);
+    if (hit) {
+      $("err").textContent = "";
+      selectRecord(sr.name, hit.idx);
+      const tr = document.querySelector(
+        `#previewWrap tr[data-idx="${hit.idx}"][data-sheet="${CSS.escape(sr.name)}"]`);
+      if (tr) tr.scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
+  }
+  $("err").textContent = `find: no record contains "${e.target.value.trim()}"`;
+});
 
 function buildGridRows(sr, shown, hideL = sr.hideL, hideR = sr.hideR) {
   const keyL = new Set(sr.keyL), keyR = new Set(sr.keyR);
@@ -1777,7 +1982,9 @@ function render(results, unL, unR, doScroll) {
   const pass = r => f === "all" || (f === "diff" ? r.kind !== "equal" : r.kind === "equal");
   let nAll = 0, nDiff = 0;
   results.forEach(sr => sr.results.forEach(r => { nAll++; if (r.kind !== "equal") nDiff++; }));
+  const nRows = tot.equal + tot.different + tot.leftOnly + tot.rightOnly;
   out.push(`<div>
+    <span class="stat">match: <b>${nRows ? (100 * tot.equal / nRows).toFixed(1) : "0"}%</b></span>
     <span class="stat">rows same: <b>${tot.equal}</b></span>
     <span class="stat">rows different: <b>${tot.different}</b></span>
     <span class="stat">left-only: <b>${tot.leftOnly}</b></span>
@@ -1797,6 +2004,9 @@ function render(results, unL, unR, doScroll) {
     out.push(`<small>same ${sr.stats.equal} · different ${sr.stats.different} · left-only ${sr.stats.leftOnly} · right-only ${sr.stats.rightOnly}` +
       (sr.leftOnly.length ? ` · <span class="lo">left-only cols: ${esc(sr.leftOnly.join(", "))}</span>` : "") +
       (sr.rightOnly.length ? ` · <span class="ro">right-only cols: ${esc(sr.rightOnly.join(", "))}</span>` : "") +
+      ((sr.stats.dupKeyL || sr.stats.dupKeyR)
+        ? ` · <span class="note" style="color:#b06a00;font-weight:700">⚠ key not unique: ` +
+          `${sr.stats.dupKeyL} dup key value(s) LEFT, ${sr.stats.dupKeyR} RIGHT — first match wins</span>` : "") +
       (sr.note ? ` · <span class="note">${esc(sr.note)}</span>` : "") + `</small>`);
     const shown = sr.results.filter(pass);
     if (!shown.length) { out.push("<p>nothing to show for this filter</p>"); continue; }
@@ -1878,23 +2088,6 @@ function gbCols(lt, rt) {
   return cols;
 }
 
-async function groupAgg(t, keyIdxs, numIdx) {
-  const m = new Map();
-  let yi = 0;
-  for (const r of t.rows) {
-    if ((++yi & 16383) === 0) await tick();
-    const k = keyIdxs.map(i => r[i] == null ? "" : String(r[i]).trim()).join("\x01");
-    let e = m.get(k);
-    if (!e) m.set(k, e = { n: 0, sums: numIdx.map(() => 0) });
-    e.n++;
-    for (let x = 0; x < numIdx.length; x++) {
-      if (numIdx[x] === null) continue;
-      const v = toNumber(r[numIdx[x]]);
-      if (v !== null) e.sums[x] += v;
-    }
-  }
-  return m;
-}
 
 // combine several sheets of one file into a single logical table:
 // union of headers, all rows appended (columns absent in a sheet read blank)
@@ -1992,8 +2185,10 @@ async function gbRender() {
   }
   const kcs = keySel.map(i => cols[i]);
   const lKeys = kcs.map(c => c.l), rKeys = kcs.map(c => c.r);
-  const aggL = lt && lKeys.every(i => i !== null) ? await groupAgg(lt, lKeys, sums.map(c => c.l)) : null;
-  const aggR = rt && rKeys.every(i => i !== null) ? await groupAgg(rt, rKeys, sums.map(c => c.r)) : null;
+  const aggL = lt && lKeys.every(i => i !== null)
+    ? new Map((await eng({ cmd: "agg", table: lt, keys: lKeys, nums: sums.map(c => c.l) })).entries) : null;
+  const aggR = rt && rKeys.every(i => i !== null)
+    ? new Map((await eng({ cmd: "agg", table: rt, keys: rKeys, nums: sums.map(c => c.r) })).entries) : null;
   const tol = +$("optNT").value || 0;
   const keys = new Set();
   if (aggL) for (const k of aggL.keys()) keys.add(k);

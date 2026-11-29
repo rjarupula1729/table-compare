@@ -16,8 +16,9 @@ hosted copy: <https://rjarupula1729.github.io/table-compare/>.
 Sheets and CSVs are **streamed while parsing**, so files with hundreds of
 thousands of rows (sheet XML or CSV larger than JS's ~512M-char string
 limit) load fine — tested to ~7M rows. The practical limit is how many
-parsed rows fit in browser memory. Large parses show a live row count,
-and long compares yield so the page stays responsive.
+parsed rows fit in browser memory. Parsing, comparing, and group-by all
+run in a **background Web Worker** (embedded in the page, still one file),
+with live progress shown — the UI never freezes on huge files.
 
 **Works fully offline.** A downloaded `compare.html` runs with zero
 network — it's a single self-contained file. The hosted copy also caches
@@ -52,6 +53,11 @@ comparison re-runs by itself.
   unimportant (blue), never red.
 - *ignore case / ignore whitespace* — same idea for text cells.
 - *no header row* — treat the first row as data (applies once, safely).
+- *Find* — type a key value and press Enter to jump the record inspector
+  and preview straight to that record.
+- Options (tolerances, ignore-case) **and your column mappings**
+  (key / unimp / remaps per file pair) are remembered in your browser
+  via `localStorage` — nothing is sent anywhere.
 - *Try demo data* — loads a built-in sample to explore every feature.
 - *Export diff CSV* — the full machine-readable diff, every row.
 - *Export diff Excel* — the same diff as a colored `.xlsx` (orange =
@@ -59,8 +65,6 @@ comparison re-runs by itself.
 - *Export diff HTML* — the compare view as a self-contained colored
   webpage (same aligned tables and colors as on screen, every row).
 - *Reset* — start over.
-- Options (tolerances, ignore-case, etc.) are remembered in your browser
-  between visits via `localStorage` — nothing is sent anywhere.
 
 **Columns strip** (horizontal cards, scroll left→right)
 
@@ -86,6 +90,9 @@ comparison re-runs by itself.
 
 **Compare results**
 
+- **match %** — headline score: matched rows / total aligned rows.
+- If the key columns aren't unique, a **⚠ key not unique** warning shows
+  per sheet — duplicate keys silently mis-pair otherwise (first match wins).
 - Stats: same / different / left-only / right-only rows, important vs
   unimportant cells, per sheet.
 - Filter buttons: **All / Differences / Same**.
@@ -186,3 +193,38 @@ python3 -m venv .venv          # already done
 
 (Small synthetic fixtures — `test_left.xlsx`, `test_right.xlsx`, etc. —
 are handy for a quick sanity check; they are kept locally, not in the repo.)
+
+## Repo layout
+
+- `compare.html` — **the single source of truth** and the portable
+  self-contained app (one file, double-click, works fully offline).
+- `index.html` + `engine.js` + `app.js` — the **split build** served by
+  GitHub Pages at the root URL; `view-source` shows only markup there and
+  the two JS files are **minified** (terser). Regenerated from
+  `compare.html` — never edit directly:
+
+  ```bash
+  python3 build.py     # run after editing compare.html (uses npx/terser)
+  ```
+
+  `build.py` also writes `.build-hash` (sha256 of `compare.html`); the
+  test suite fails if the generated files drift from it.
+
+- `sw.js` + `manifest.webmanifest` + `icon.svg` — offline caching /
+  install-to-home-screen for the hosted copy.
+- `test/engine.test.js` + `.github/workflows/test.yml` — CI tests,
+  including a check that the split files are in sync (fails if `build.py`
+  wasn't run after an edit).
+
+## Tests
+
+`test/engine.test.js` extracts the engine (the `text/worker` script block)
+from `compare.html` and exercises it through the worker message protocol —
+CSV + xlsx parsing, compare stats, duplicate-key detection, severities,
+group-by sums. Runs in Node ≥20, no dependencies:
+
+```bash
+node test/engine.test.js
+```
+
+A GitHub Action (`.github/workflows/test.yml`) runs it on every push.

@@ -1,7 +1,7 @@
 // offline cache for the hosted copy — after one visit the tool works
 // with no network at all, same as the downloaded compare.html
 const CACHE = "tc-v1";
-const ASSETS = ["./", "index.html", "compare.html", "manifest.webmanifest", "icon.svg"];
+const ASSETS = ["./", "index.html", "compare.html", "app.js", "engine.js", "manifest.webmanifest", "icon.svg"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
