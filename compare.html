@@ -257,6 +257,7 @@
              padding:7px 0; font-size:11px; color:#8a93a3; text-align:center;
              background:rgba(245,248,252,.9); backdrop-filter:blur(8px);
              border-top:1px solid var(--bd); }
+  .appfoot a { color:#5d6b82; }
 
   @media (max-width:820px) {
     body { padding:0 10px 30px; }
@@ -2429,7 +2430,9 @@ if ("serviceWorker" in navigator && /^https?:/.test(location.protocol))
 // visible attribution — travels with any copied page
 const credit = document.createElement("footer");
 credit.className = "appfoot";
-credit.textContent = `Table Compare · © 2026 MaanukotaGenNext · free to use`;
+credit.innerHTML = `Table Compare · © 2026 MaanukotaGenNext · free to use` +
+  (location.protocol.startsWith("http")
+    ? ` · <a href="compare.html" download>get the offline copy</a>` : "");
 document.body.appendChild(credit);
 </script>
 </body>
