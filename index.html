@@ -105,6 +105,7 @@
   button.primary:hover { background:var(--accent-d); border-color:var(--accent-d); }
   button:disabled { opacity:.4; cursor:default; }
   button:disabled:active { transform:none; }
+  button.icobtn { padding:6px 10px; line-height:0; }
   #btnCsv { background:var(--accent); color:#fff; border-color:var(--accent); }
   #btnCsv:hover { background:var(--accent-d); border-color:var(--accent-d); }
   #busy { display:inline-flex; align-items:center; gap:6px; font-style:normal;
@@ -246,6 +247,11 @@
   .chip:hover { border-color:#9fb0c4; }
   .chip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
   #gbKeys .chip.on { background:#d8a800; border-color:#d8a800; color:#fff; }
+  .chip .cpbtn { margin-left:5px; padding:0 5px; border-radius:6px;
+                 color:#8a93a3; font-weight:800; }
+  .chip .cpbtn:hover { background:#e4ebf6; color:var(--accent); }
+  .chip.on .cpbtn { color:rgba(255,255,255,.75); }
+  .chip.on .cpbtn:hover { background:rgba(255,255,255,.25); color:#fff; }
   .chip .ord { display:inline-flex; align-items:center; justify-content:center;
                min-width:15px; height:15px; padding:0 3px; margin-right:6px;
                border-radius:999px; font-size:9px; font-weight:800;
@@ -301,6 +307,7 @@
   <button id="btnCsv" disabled title="Download the differences as a .csv file">Export diff CSV</button>
   <button id="btnXlsx" disabled title="Download the differences as a color-coded Excel workbook">Export diff Excel</button>
   <button id="btnHtml" disabled title="Download the differences as a standalone color-coded web page">Export diff HTML</button>
+  <button id="btnReload" class="icobtn" title="Refresh — re-read the uploaded files from disk, picking up edits saved since you loaded them (keeps your sheet and column choices)" aria-label="Refresh files"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button>
   <button id="btnReset" title="Start over — clears the files and restores every option to its default">Reset</button>
   <span id="busy" class="note" style="display:none">comparing…</span>
 </div>

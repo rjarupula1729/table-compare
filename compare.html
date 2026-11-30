@@ -104,6 +104,7 @@
   button.primary:hover { background:var(--accent-d); border-color:var(--accent-d); }
   button:disabled { opacity:.4; cursor:default; }
   button:disabled:active { transform:none; }
+  button.icobtn { padding:6px 10px; line-height:0; }
   #btnCsv { background:var(--accent); color:#fff; border-color:var(--accent); }
   #btnCsv:hover { background:var(--accent-d); border-color:var(--accent-d); }
   #busy { display:inline-flex; align-items:center; gap:6px; font-style:normal;
@@ -245,6 +246,11 @@
   .chip:hover { border-color:#9fb0c4; }
   .chip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
   #gbKeys .chip.on { background:#d8a800; border-color:#d8a800; color:#fff; }
+  .chip .cpbtn { margin-left:5px; padding:0 5px; border-radius:6px;
+                 color:#8a93a3; font-weight:800; }
+  .chip .cpbtn:hover { background:#e4ebf6; color:var(--accent); }
+  .chip.on .cpbtn { color:rgba(255,255,255,.75); }
+  .chip.on .cpbtn:hover { background:rgba(255,255,255,.25); color:#fff; }
   .chip .ord { display:inline-flex; align-items:center; justify-content:center;
                min-width:15px; height:15px; padding:0 3px; margin-right:6px;
                border-radius:999px; font-size:9px; font-weight:800;
@@ -300,6 +306,7 @@
   <button id="btnCsv" disabled title="Download the differences as a .csv file">Export diff CSV</button>
   <button id="btnXlsx" disabled title="Download the differences as a color-coded Excel workbook">Export diff Excel</button>
   <button id="btnHtml" disabled title="Download the differences as a standalone color-coded web page">Export diff HTML</button>
+  <button id="btnReload" class="icobtn" title="Refresh — re-read the uploaded files from disk, picking up edits saved since you loaded them (keeps your sheet and column choices)" aria-label="Refresh files"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></button>
   <button id="btnReset" title="Start over — clears the files and restores every option to its default">Reset</button>
   <span id="busy" class="note" style="display:none">comparing…</span>
 </div>
@@ -1348,12 +1355,35 @@ const cfgFor = async (lt, rt) => {
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 
+const PICKER_TYPES = [{ description: "Excel / CSV", accept: {
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx", ".xlsm"],
+  "text/csv": [".csv"], "text/tab-separated-values": [".tsv"],
+  "text/plain": [".txt"] } }];
+
 function setupDrop(zoneId, inputId, side) {
   const zone = $(zoneId), input = $(inputId);
-  zone.onclick = () => input.click();
+  zone.onclick = async () => {
+    // the File System Access API hands back a handle we can re-read later —
+    // plain input picks give only a one-time snapshot
+    if (window.showOpenFilePicker) {
+      try {
+        const [h] = await showOpenFilePicker({ types: PICKER_TYPES, multiple: false });
+        pick(await h.getFile(), side, h);
+      } catch (e) { if (e.name !== "AbortError") $("err").textContent = e.message; }
+      return;
+    }
+    input.click();
+  };
   ["dragover","dragenter"].forEach(e => zone.addEventListener(e, ev => { ev.preventDefault(); zone.classList.add("over"); }));
   ["dragleave","drop"].forEach(e => zone.addEventListener(e, ev => { ev.preventDefault(); zone.classList.remove("over"); }));
-  zone.addEventListener("drop", ev => { if (ev.dataTransfer.files[0]) pick(ev.dataTransfer.files[0], side); });
+  zone.addEventListener("drop", async ev => {
+    const item = ev.dataTransfer.items && ev.dataTransfer.items[0];
+    if (item && item.getAsFileSystemHandle) {
+      const h = await item.getAsFileSystemHandle().catch(() => null);
+      if (h && h.kind === "file") { pick(await h.getFile(), side, h); return; }
+    }
+    if (ev.dataTransfer.files[0]) pick(ev.dataTransfer.files[0], side);
+  });
   input.onchange = () => { if (input.files[0]) pick(input.files[0], side); };
 }
 setupDrop("dropL", "fileL", "L");
@@ -1418,11 +1448,13 @@ function syncHScroll(src, dst, maps) {
 }
 
 // shared post-load path — used by both file drops
-function acceptTables(tables, name, side, sheets, fileId) {
+function acceptTables(tables, name, side, sheets, fileId, handle, file) {
   const old = state[side];
   if (old) eng({ cmd: "drop", ids: old.map(t => t.id).filter(Boolean),
                  fileId: state[side + "fileId"] }).catch(() => {});
   state[side] = tables;
+  state[side + "handle"] = handle || null;   // lets "Reload files" re-read from disk
+  state[side + "file"] = file || null;
   state[side + "sheets"] = sheets || tables.map(t => t.name);
   state[side + "fileId"] = fileId || null;
   state[side + "name"] = name;
@@ -1447,13 +1479,13 @@ function updateMeta(side) {
       : `${sel}${multi}`;
 }
 
-async function pick(file, side) {
+async function pick(file, side, handle) {
   $("err").textContent = "";
   try {
     $("meta" + side).textContent = "reading…";
     const m = await eng({ cmd: "load", file },
       n => { $("meta" + side).textContent = `reading… ${n.toLocaleString("en-US")} rows`; });
-    acceptTables(m.tables, file.name, side, m.sheets, m.fileId);
+    acceptTables(m.tables, file.name, side, m.sheets, m.fileId, handle, file);
   } catch (e) {
     $("meta" + side).textContent = "";
     $("err").textContent = `Failed to read ${file.name}: ${e.message}`;
@@ -1985,6 +2017,30 @@ $("btnHtml").onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 
+// re-read the files from disk: edits saved after the first load show up,
+// and refreshSheets keeps the same sheets selected so the compare just
+// re-runs in place (column mappings survive too — keyed by file names)
+$("btnReload").onclick = async () => {
+  for (const side of ["L", "R"]) {
+    if (!state[side]) continue;
+    const h = state[side + "handle"];
+    try {
+      if (h) {
+        if (await h.queryPermission({ mode: "read" }) !== "granted" &&
+            await h.requestPermission({ mode: "read" }) !== "granted") {
+          $("err").textContent = `permission to re-read ${state[side + "name"]} was denied`;
+          continue;
+        }
+        await pick(await h.getFile(), side, h);
+      } else if (state[side + "file"]) {
+        await pick(state[side + "file"], side);   // snapshot re-read — best effort
+      }
+    } catch (e) {
+      $("err").textContent = `could not re-read ${state[side + "name"]}: ${e.message}`;
+    }
+  }
+};
+
 // reset = reload into a true default state: the persisted options and
 // saved column mappings must go too, or restoreOpts/loadCfgs would put
 // every old value right back after the reload
@@ -2267,7 +2323,8 @@ function render(results, unL, unR, doScroll) {
 // reuses the already-loaded files — a pivot-style view that sums numeric
 // columns per group on both files side by side, for quick reconciliation.
 
-const gbState = { lt: null, rt: null, cols: [], numCols: [], keyOrder: [], lastXlsx: null };
+const gbState = { lt: null, rt: null, cols: [], numSet: new Set(),
+                  copied: new Set(), keyOrder: [], lastXlsx: null };
 
 function gbSheetNames() {
   const names = [];
@@ -2342,7 +2399,8 @@ async function gbPopulate() {
   const lt2 = lts.filter(Boolean), rt2 = rts.filter(Boolean);
   lts.length = 0; lts.push(...lt2); rts.length = 0; rts.push(...rt2);
   if (!lts.length && !rts.length) {
-    gbState.lt = gbState.rt = null; gbState.cols = []; gbState.numCols = [];
+    gbState.lt = gbState.rt = null; gbState.cols = []; gbState.numSet = new Set();
+    gbState.copied = new Set();
     gbState.lastXlsx = null;
     $("btnGbCsv").disabled = $("btnGbXlsx").disabled = $("btnGbHtml").disabled = true;
     $("gbKeys").innerHTML = ""; $("gbNums").innerHTML = "";
@@ -2352,31 +2410,48 @@ async function gbPopulate() {
   gbState.lt = lts.length ? { headers: mergeHeadersOnly(lts), ids: lts.map(t => t.id) } : null;
   gbState.rt = rts.length ? { headers: mergeHeadersOnly(rts), ids: rts.map(t => t.id) } : null;
   gbState.cols = gbCols(gbState.lt, gbState.rt);
+  gbState.copied = new Set();
   const numL = lts.length ? mergeNumSet(lts) : new Set(),
         numR = rts.length ? mergeNumSet(rts) : new Set();
-  gbState.numCols = gbState.cols.filter(c =>
-    (c.l !== null && numL.has(c.l)) || (c.r !== null && numR.has(c.r)));
+  // every column may be summed on demand — numSet only drives which
+  // chips start ON; the rest stay available dimmed (strings count as 0)
+  gbState.numSet = new Set(gbState.cols.map((c, i) =>
+    ((c.l !== null && numL.has(c.l)) || (c.r !== null && numR.has(c.r))) ? i : -1).filter(i => i >= 0));
   // default-checked = the compare key columns of the first selected sheet
   const sr = state.lastResults && state.lastResults.results.find(s => s.name === [...sel][0]);
   const defNames = new Set();
   if (sr && gbState.lt) sr.keyL.forEach(i => { if (gbState.lt.headers[i]) defNames.add(gbState.lt.headers[i]); });
   $("gbKeys").innerHTML = gbState.cols.map((c, i) =>
-    `<span class="chip${defNames.has(c.name) ? " on" : ""}" data-i="${i}">${esc(c.name)}</span>`).join("");
+    `<span class="chip${defNames.has(c.name) ? " on" : ""}" data-i="${i}">${esc(c.name)}` +
+    `<span class="cpbtn" title="add a copy of this column to the Sum box">+</span></span>`).join("");
   gbState.keyOrder = gbState.cols.map((c, i) => i).filter(i => defNames.has(gbState.cols[i].name));
   $("gbKeys").querySelectorAll(".chip").forEach(ch =>
-    ch.onclick = () => {
+    ch.onclick = ev => {
       const i = +ch.dataset.i;
+      if (ev.target.closest(".cpbtn")) {       // copy -> appears in the Sum box
+        gbState.copied.add(i); renderGbNums(); gbRender(); return;
+      }
       if (ch.classList.toggle("on")) gbState.keyOrder.push(i);
       else gbState.keyOrder = gbState.keyOrder.filter(x => x !== i);
       gbPaintOrder(); gbRender();
     });
   gbPaintOrder();
-  $("gbNums").innerHTML = gbState.numCols.map((c, i) =>
-    `<span class="chip on" data-i="${i}">${esc(c.name)}</span>`).join("") ||
-    `<span class="muted">no numeric columns detected</span>`;
+  renderGbNums();
+  gbRender();
+}
+
+// the Sum box lists detected numeric columns plus any column the user
+// copied over from Group-by; copied chips start on and toggle like the rest
+function renderGbNums() {
+  const html = gbState.cols.map((c, i) => {
+    const num = gbState.numSet.has(i), copy = gbState.copied.has(i);
+    if (!num && !copy) return "";
+    return `<span class="chip on" data-i="${i}"${
+      num ? "" : ' title="copied column — text values count as 0"'}>${esc(c.name)}</span>`;
+  }).join("");
+  $("gbNums").innerHTML = html || `<span class="muted">no numeric columns detected</span>`;
   $("gbNums").querySelectorAll(".chip").forEach(ch =>
     ch.onclick = () => { ch.classList.toggle("on"); gbRender(); });
-  gbRender();
 }
 
 const fmtN = n => n.toLocaleString("en-US", { maximumFractionDigits: 4 });
@@ -2393,9 +2468,9 @@ function gbPaintOrder() {
 }
 
 async function gbRender() {
-  const { lt, rt, cols, numCols } = gbState;
+  const { lt, rt, cols } = gbState;
   const sel = [...$("gbNums").querySelectorAll(".chip.on")].map(ch => +ch.dataset.i);
-  const sums = sel.map(i => numCols[i]);
+  const sums = sel.map(i => cols[i]);
   // one or more group-by columns, in the user's click order — a side can
   // only aggregate if it has all of them
   const keySel = gbState.keyOrder.filter(i => cols[i]);
