@@ -18,7 +18,9 @@ thousands of rows (sheet XML or CSV larger than JS's ~512M-char string
 limit) load fine — tested to ~7M rows. The practical limit is how many
 parsed rows fit in browser memory. Parsing, comparing, and group-by all
 run in a **background Web Worker** (embedded in the page, still one file),
-with live progress shown — the UI never freezes on huge files.
+with live progress shown — the UI never freezes on huge files. Parsed
+tables stay inside the worker; the UI only receives a small preview slice,
+so even million-row files don't pay a serialization cost on every compare.
 
 **Works fully offline.** A downloaded `compare.html` runs with zero
 network — it's a single self-contained file. The hosted copy also caches
@@ -49,6 +51,11 @@ comparison re-runs by itself.
   unimportant (blue), never red.
 - *ignore case / ignore whitespace* — same idea for text cells.
 - *no header row* — treat the first row as data (applies once, safely).
+- *flexible keys* — match key values forgiving representation: text like
+  `2,040,981` equals the number `2040981`, leading/trailing spaces are
+  ignored, and case/whitespace follow the options above. Without it, keys
+  match by exact string (a cell ` 2,040,981` vs `2040981` would surface as
+  left-only + right-only).
 - *Find* — type a key value and press Enter to jump the record inspector
   and preview straight to that record.
 - Options (tolerances, ignore-case) **and your column mappings**
@@ -213,10 +220,10 @@ are handy for a quick sanity check; they are kept locally, not in the repo.)
 
 ## Tests
 
-`test/engine.test.js` extracts the engine (the `text/worker` script block)
-from `compare.html` and exercises it through the worker message protocol —
-CSV + xlsx parsing, compare stats, duplicate-key detection, severities,
-group-by sums. Runs in Node ≥20, no dependencies:
+`test/engine.test.js` runs the shipped `engine.js` through the worker
+message protocol — CSV + xlsx parsing, compare stats, duplicate-key
+detection, severities, group-by sums, and the stored-table id commands.
+Runs in Node ≥20, no dependencies:
 
 ```bash
 node test/engine.test.js

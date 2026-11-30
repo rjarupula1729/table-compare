@@ -234,6 +234,11 @@
   .pickbox { display:inline-block; max-height:76px; overflow:auto; vertical-align:top;
              border:1px solid var(--bd); border-radius:10px; padding:4px; background:#f8fafc;
              min-width:170px; max-width:46%; }
+  /* group-by controls sit one per row so the chip boxes can use the
+     full page width instead of squeezing side by side */
+  .gbopts { flex-direction:column; align-items:stretch; }
+  .gbopts .gbrow { display:flex; align-items:center; gap:8px; }
+  .gbopts .pickbox { flex:1; max-width:none; }
   .chip { display:inline-block; padding:3px 12px; margin:2px; border:1px solid var(--bd);
           border-radius:999px; cursor:pointer; user-select:none; font-size:11px;
           color:var(--mut); background:#fff; font-weight:600;
@@ -275,27 +280,28 @@
 </header>
 
 <div class="drops">
-  <div class="drop" id="dropL">LEFT file (.xlsx / .csv)<span class="fname" id="nameL"></span><span class="meta" id="metaL"></span></div>
-  <div class="drop" id="dropR">RIGHT file (.xlsx / .csv)<span class="fname" id="nameR"></span><span class="meta" id="metaR"></span></div>
+  <div class="drop" id="dropL" title="Choose or drop the LEFT file (.xlsx / .csv). It is read entirely in your browser — nothing is uploaded.">LEFT file (.xlsx / .csv)<span class="fname" id="nameL"></span><span class="meta" id="metaL"></span></div>
+  <div class="drop" id="dropR" title="Choose or drop the RIGHT file (.xlsx / .csv). It is read entirely in your browser — nothing is uploaded.">RIGHT file (.xlsx / .csv)<span class="fname" id="nameR"></span><span class="meta" id="metaR"></span></div>
 </div>
 <input type="file" id="fileL" accept=".xlsx,.xlsm,.csv,.tsv,.txt" hidden>
 <input type="file" id="fileR" accept=".xlsx,.xlsm,.csv,.tsv,.txt" hidden>
 
 <div class="opts">
-  <label>Sheet L
-    <select id="optSheetL"><option value="">All / auto</option></select></label>
-  <label>Sheet R
-    <select id="optSheetR"><option value="">All / auto</option></select></label>
-  <label>Numeric tolerance<input type="number" id="optNT" value="0" step="any" min="0"></label>
-  <label>Date tolerance (days)<input type="number" id="optDT" value="0" step="any" min="0"></label>
-  <label class="chk"><input type="checkbox" id="optIC"> ignore case</label>
-  <label class="chk"><input type="checkbox" id="optIW"> ignore whitespace</label>
-  <label class="chk"><input type="checkbox" id="optNoHdr"> no header row</label>
-  <label>Find <input id="optFind" type="search" placeholder="key value…"></label>
-  <button id="btnCsv" disabled>Export diff CSV</button>
-  <button id="btnXlsx" disabled>Export diff Excel</button>
-  <button id="btnHtml" disabled>Export diff HTML</button>
-  <button id="btnReset">Reset</button>
+  <label title="Which sheet of the LEFT file to compare — only the selected pair is compared; other sheets load when picked">Sheet L
+    <select id="optSheetL"></select></label>
+  <label title="Which sheet of the RIGHT file to compare — only the selected pair is compared; other sheets load when picked">Sheet R
+    <select id="optSheetR"></select></label>
+  <label title="Numbers closer than this count as equal — e.g. 0.01 forgives rounding differences">Numeric tolerance<input type="number" id="optNT" value="0" step="any" min="0"></label>
+  <label title="Dates within this many days of each other count as equal">Date tolerance (days)<input type="number" id="optDT" value="0" step="any" min="0"></label>
+  <label class="chk" title="'ABC' and 'abc' count as equal — the difference still shows as unimportant"><input type="checkbox" id="optIC"> ignore case</label>
+  <label class="chk" title="Extra spaces inside values are ignored — the difference still shows as unimportant"><input type="checkbox" id="optIW"> ignore whitespace</label>
+  <label class="chk" title="First row of the files is data, not column names"><input type="checkbox" id="optNoHdr"> no header row</label>
+  <label class="chk" title="Match key values forgiving format: ' 2,040,981' = 2040981, trims spaces"><input type="checkbox" id="optFlexKey"> flexible keys</label>
+  <label title="Jump to a record: type a key value (or any cell text) and press Enter">Find <input id="optFind" type="search" placeholder="key value…"></label>
+  <button id="btnCsv" disabled title="Download the differences as a .csv file">Export diff CSV</button>
+  <button id="btnXlsx" disabled title="Download the differences as a color-coded Excel workbook">Export diff Excel</button>
+  <button id="btnHtml" disabled title="Download the differences as a standalone color-coded web page">Export diff HTML</button>
+  <button id="btnReset" title="Start over — clears the files and restores every option to its default">Reset</button>
   <span id="busy" class="note" style="display:none">comparing…</span>
 </div>
 
@@ -313,8 +319,8 @@
 </div>
 
 <div class="legend">
-  <span class="imp">important difference</span><span class="unimp">unimportant difference</span>
-  <span class="lo">left-only row</span><span class="ro">right-only row</span>
+  <span class="imp" title="A real mismatch between the two files">important difference</span><span class="unimp" title="Differs only in a way your options forgive — case, whitespace or tolerance">unimportant difference</span>
+  <span class="lo" title="A record that exists only in the LEFT file">left-only row</span><span class="ro" title="A record that exists only in the RIGHT file">right-only row</span>
 </div>
 
 <div id="err" class="err"></div>
@@ -322,14 +328,16 @@
 
 <div id="gbWrap" style="display:none">
   <h3>Group-by summary <small>— sum of numeric columns per group; works on one file, or both side by side. Δ: <b style="color:#7a0000">red = mismatch</b> (key cell flags too), <b style="color:#0a6b2f">green = reconciled</b>.</small></h3>
-  <div class="opts" style="margin-bottom:8px">
-    <span>Sheets <span id="gbSheets" class="pickbox"></span></span>
-    <span>Group by <small class="muted">(click in order — 1 = outermost)</small>
+  <div class="opts gbopts" style="margin-bottom:8px">
+    <span class="gbrow" title="Pick which sheets feed the summary">Sheets <span id="gbSheets" class="pickbox"></span></span>
+    <span class="gbrow" title="Columns to group on — click in order, 1 = outermost level">Group by <small class="muted">(click in order — 1 = outermost)</small>
       <span id="gbKeys" class="pickbox"></span></span>
-    <span>Sum <span id="gbNums" class="pickbox"></span></span>
-    <button id="btnGbCsv" disabled>Download CSV</button>
-    <button id="btnGbXlsx" disabled>Download Excel</button>
-    <button id="btnGbHtml" disabled>Download HTML</button>
+    <span class="gbrow" title="Numeric columns to total per group">Sum <span id="gbNums" class="pickbox"></span></span>
+    <span class="gbrow">
+      <button id="btnGbCsv" disabled title="Download the summary as .csv">Download CSV</button>
+      <button id="btnGbXlsx" disabled title="Download the summary as an Excel workbook">Download Excel</button>
+      <button id="btnGbHtml" disabled title="Download the summary as a standalone web page">Download HTML</button>
+    </span>
   </div>
   <div class="pscroll" style="max-height:50vh"><div id="gbOut"></div></div>
 </div>

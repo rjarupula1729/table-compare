@@ -233,6 +233,11 @@
   .pickbox { display:inline-block; max-height:76px; overflow:auto; vertical-align:top;
              border:1px solid var(--bd); border-radius:10px; padding:4px; background:#f8fafc;
              min-width:170px; max-width:46%; }
+  /* group-by controls sit one per row so the chip boxes can use the
+     full page width instead of squeezing side by side */
+  .gbopts { flex-direction:column; align-items:stretch; }
+  .gbopts .gbrow { display:flex; align-items:center; gap:8px; }
+  .gbopts .pickbox { flex:1; max-width:none; }
   .chip { display:inline-block; padding:3px 12px; margin:2px; border:1px solid var(--bd);
           border-radius:999px; cursor:pointer; user-select:none; font-size:11px;
           color:var(--mut); background:#fff; font-weight:600;
@@ -274,27 +279,28 @@
 </header>
 
 <div class="drops">
-  <div class="drop" id="dropL">LEFT file (.xlsx / .csv)<span class="fname" id="nameL"></span><span class="meta" id="metaL"></span></div>
-  <div class="drop" id="dropR">RIGHT file (.xlsx / .csv)<span class="fname" id="nameR"></span><span class="meta" id="metaR"></span></div>
+  <div class="drop" id="dropL" title="Choose or drop the LEFT file (.xlsx / .csv). It is read entirely in your browser — nothing is uploaded.">LEFT file (.xlsx / .csv)<span class="fname" id="nameL"></span><span class="meta" id="metaL"></span></div>
+  <div class="drop" id="dropR" title="Choose or drop the RIGHT file (.xlsx / .csv). It is read entirely in your browser — nothing is uploaded.">RIGHT file (.xlsx / .csv)<span class="fname" id="nameR"></span><span class="meta" id="metaR"></span></div>
 </div>
 <input type="file" id="fileL" accept=".xlsx,.xlsm,.csv,.tsv,.txt" hidden>
 <input type="file" id="fileR" accept=".xlsx,.xlsm,.csv,.tsv,.txt" hidden>
 
 <div class="opts">
-  <label>Sheet L
-    <select id="optSheetL"><option value="">All / auto</option></select></label>
-  <label>Sheet R
-    <select id="optSheetR"><option value="">All / auto</option></select></label>
-  <label>Numeric tolerance<input type="number" id="optNT" value="0" step="any" min="0"></label>
-  <label>Date tolerance (days)<input type="number" id="optDT" value="0" step="any" min="0"></label>
-  <label class="chk"><input type="checkbox" id="optIC"> ignore case</label>
-  <label class="chk"><input type="checkbox" id="optIW"> ignore whitespace</label>
-  <label class="chk"><input type="checkbox" id="optNoHdr"> no header row</label>
-  <label>Find <input id="optFind" type="search" placeholder="key value…"></label>
-  <button id="btnCsv" disabled>Export diff CSV</button>
-  <button id="btnXlsx" disabled>Export diff Excel</button>
-  <button id="btnHtml" disabled>Export diff HTML</button>
-  <button id="btnReset">Reset</button>
+  <label title="Which sheet of the LEFT file to compare — only the selected pair is compared; other sheets load when picked">Sheet L
+    <select id="optSheetL"></select></label>
+  <label title="Which sheet of the RIGHT file to compare — only the selected pair is compared; other sheets load when picked">Sheet R
+    <select id="optSheetR"></select></label>
+  <label title="Numbers closer than this count as equal — e.g. 0.01 forgives rounding differences">Numeric tolerance<input type="number" id="optNT" value="0" step="any" min="0"></label>
+  <label title="Dates within this many days of each other count as equal">Date tolerance (days)<input type="number" id="optDT" value="0" step="any" min="0"></label>
+  <label class="chk" title="'ABC' and 'abc' count as equal — the difference still shows as unimportant"><input type="checkbox" id="optIC"> ignore case</label>
+  <label class="chk" title="Extra spaces inside values are ignored — the difference still shows as unimportant"><input type="checkbox" id="optIW"> ignore whitespace</label>
+  <label class="chk" title="First row of the files is data, not column names"><input type="checkbox" id="optNoHdr"> no header row</label>
+  <label class="chk" title="Match key values forgiving format: ' 2,040,981' = 2040981, trims spaces"><input type="checkbox" id="optFlexKey"> flexible keys</label>
+  <label title="Jump to a record: type a key value (or any cell text) and press Enter">Find <input id="optFind" type="search" placeholder="key value…"></label>
+  <button id="btnCsv" disabled title="Download the differences as a .csv file">Export diff CSV</button>
+  <button id="btnXlsx" disabled title="Download the differences as a color-coded Excel workbook">Export diff Excel</button>
+  <button id="btnHtml" disabled title="Download the differences as a standalone color-coded web page">Export diff HTML</button>
+  <button id="btnReset" title="Start over — clears the files and restores every option to its default">Reset</button>
   <span id="busy" class="note" style="display:none">comparing…</span>
 </div>
 
@@ -312,8 +318,8 @@
 </div>
 
 <div class="legend">
-  <span class="imp">important difference</span><span class="unimp">unimportant difference</span>
-  <span class="lo">left-only row</span><span class="ro">right-only row</span>
+  <span class="imp" title="A real mismatch between the two files">important difference</span><span class="unimp" title="Differs only in a way your options forgive — case, whitespace or tolerance">unimportant difference</span>
+  <span class="lo" title="A record that exists only in the LEFT file">left-only row</span><span class="ro" title="A record that exists only in the RIGHT file">right-only row</span>
 </div>
 
 <div id="err" class="err"></div>
@@ -321,14 +327,16 @@
 
 <div id="gbWrap" style="display:none">
   <h3>Group-by summary <small>— sum of numeric columns per group; works on one file, or both side by side. Δ: <b style="color:#7a0000">red = mismatch</b> (key cell flags too), <b style="color:#0a6b2f">green = reconciled</b>.</small></h3>
-  <div class="opts" style="margin-bottom:8px">
-    <span>Sheets <span id="gbSheets" class="pickbox"></span></span>
-    <span>Group by <small class="muted">(click in order — 1 = outermost)</small>
+  <div class="opts gbopts" style="margin-bottom:8px">
+    <span class="gbrow" title="Pick which sheets feed the summary">Sheets <span id="gbSheets" class="pickbox"></span></span>
+    <span class="gbrow" title="Columns to group on — click in order, 1 = outermost level">Group by <small class="muted">(click in order — 1 = outermost)</small>
       <span id="gbKeys" class="pickbox"></span></span>
-    <span>Sum <span id="gbNums" class="pickbox"></span></span>
-    <button id="btnGbCsv" disabled>Download CSV</button>
-    <button id="btnGbXlsx" disabled>Download Excel</button>
-    <button id="btnGbHtml" disabled>Download HTML</button>
+    <span class="gbrow" title="Numeric columns to total per group">Sum <span id="gbNums" class="pickbox"></span></span>
+    <span class="gbrow">
+      <button id="btnGbCsv" disabled title="Download the summary as .csv">Download CSV</button>
+      <button id="btnGbXlsx" disabled title="Download the summary as an Excel workbook">Download Excel</button>
+      <button id="btnGbHtml" disabled title="Download the summary as a standalone web page">Download HTML</button>
+    </span>
   </div>
   <div class="pscroll" style="max-height:50vh"><div id="gbOut"></div></div>
 </div>
@@ -470,7 +478,10 @@ function serialToISO(serial) {
   return t === "00:00:00" ? date : `${date} ${t}`;
 }
 
-async function parseXlsx(buf, onRow) {
+/* open an xlsx once: shared strings, styles and the sheet map stay
+   cached so individual sheets can be streamed lazily without re-reading
+   them on every sheet switch */
+async function xlsxOpen(buf) {
   const zip = await unzip(buf);
   // shared strings — streamed too, this part can be huge on text-heavy files
   const shared = [];
@@ -507,8 +518,7 @@ async function parseXlsx(buf, onRow) {
     const a = attrs(m[0]);
     rels[a.Id] = a.Target.startsWith("/") ? a.Target.slice(1) : "xl/" + a.Target;
   }
-  const tables = [];
-  let parsed = 0;
+  const order = [], pathByName = new Map();
   for (const m of wbXml.matchAll(/<sheet\b[^>]*\/>/g)) {
     const a = attrs(m[0]);
     let target = rels[a["r:id"]];
@@ -517,39 +527,50 @@ async function parseXlsx(buf, onRow) {
       const alt = zip.names.find(n => n.endsWith("/" + target.split("/").pop()));
       if (alt) target = alt;
     }
-    const rows = [];
-    for await (const frag0 of sheetRows(zip, target)) {
-      const frag = frag0.replace(/<(\/?)[\w.:-]+:/g, "<$1");
-      const row = [];
-      for (const cm of frag.matchAll(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g)) {
-        const ca = attrs(cm[0]);
-        const ci = colIndex(ca.r || "A");
-        const t = ca.t;
-        let v = null;
-        const vm = cm[0].match(/<v\b[^>]*>([\s\S]*?)<\/v>/);
-        if (t === "inlineStr") {
-          const im = cm[0].match(/<is\b[^>]*>([\s\S]*?)<\/is>/);
-          v = im ? [...im[1].matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map(x=>unesc(x[1])).join("") : "";
-        } else if (vm) {
-          const raw = unesc(vm[1]);
-          if (t === "s")       v = shared[+raw] ?? "";
-          else if (t === "str" || t === "e") v = raw;
-          else if (t === "b")  v = raw === "1";
-          else if (t === "d")  v = raw;
-          else {
-            const num = +raw;
-            v = (ca.s !== undefined && dateXf.has(+ca.s)) ? serialToISO(num) : num;
-          }
-        }
-        row[ci] = v;
-      }
-      if (onRow && (++parsed & 8191) === 0) onRow(parsed);
-      rows.push(row);
-    }
-    tables.push({ name: a.name, headers: [], rows });
+    order.push(a.name);
+    pathByName.set(a.name, target);
   }
-  for (const t of tables) finishTable(t);
-  return tables;
+  return { kind: "xlsx", zip, shared, dateXf, order, pathByName };
+}
+
+/* stream ONE sheet's rows into a table (workbook parts already open) */
+async function xlsxReadSheet(ctx, name, onRow) {
+  const { zip, shared, dateXf, pathByName } = ctx;
+  const target = pathByName.get(name);
+  if (!target) throw new Error(`sheet "${name}" not found in the workbook`);
+  const rows = [];
+  let parsed = 0;
+  for await (const frag0 of sheetRows(zip, target)) {
+    const frag = frag0.replace(/<(\/?)[\w.:-]+:/g, "<$1");
+    const row = [];
+    for (const cm of frag.matchAll(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g)) {
+      const ca = attrs(cm[0]);
+      const ci = colIndex(ca.r || "A");
+      const t = ca.t;
+      let v = null;
+      const vm = cm[0].match(/<v\b[^>]*>([\s\S]*?)<\/v>/);
+      if (t === "inlineStr") {
+        const im = cm[0].match(/<is\b[^>]*>([\s\S]*?)<\/is>/);
+        v = im ? [...im[1].matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map(x=>unesc(x[1])).join("") : "";
+      } else if (vm) {
+        const raw = unesc(vm[1]);
+        if (t === "s")       v = shared[+raw] ?? "";
+        else if (t === "str" || t === "e") v = raw;
+        else if (t === "b")  v = raw === "1";
+        else if (t === "d")  v = raw;
+        else {
+          const num = +raw;
+          v = (ca.s !== undefined && dateXf.has(+ca.s)) ? serialToISO(num) : num;
+        }
+      }
+      row[ci] = v;
+    }
+    if (onRow && (++parsed & 8191) === 0) onRow(parsed);
+    rows.push(row);
+  }
+  const t = { name, headers: [], rows };
+  finishTable(t);
+  return t;
 }
 
 /* ---------------- CSV ---------------- */
@@ -723,15 +744,26 @@ function finishTable(t) {
   }
 }
 
-async function loadFile(file, onRow) {
+/* open any supported file: structure is parsed eagerly, but only the
+   first sheet's rows — other sheets stream in lazily via sheetTable() */
+async function openFile(file) {
   const ext = file.name.split(".").pop().toLowerCase();
   if (ext === "xls" || ext === "xlsb")
     throw new Error(`.${ext} is an older/binary Excel format — open it in Excel and Save As .xlsx first`);
-  if (ext === "xlsx" || ext === "xlsm") return parseXlsx(await file.arrayBuffer(), onRow);
-  const t = { name: file.name.replace(/\.[^.]+$/, ""), headers: [],
-              rows: await parseCsvFile(file, onRow) };
-  finishTable(t);
-  return [t];
+  if (ext === "xlsx" || ext === "xlsm") return xlsxOpen(await file.arrayBuffer());
+  return { kind: "csv", name: file.name.replace(/\.[^.]+$/, ""), order: null, file };
+}
+
+async function sheetTable(ctx, name, onRow) {
+  if (ctx.kind === "csv") {
+    if (name !== ctx.name) throw new Error(`sheet "${name}" not found in the file`);
+    if (!ctx.table) {
+      ctx.table = { name: ctx.name, headers: [], rows: await parseCsvFile(ctx.file, onRow) };
+      finishTable(ctx.table);
+    }
+    return ctx.table;
+  }
+  return xlsxReadSheet(ctx, name, onRow);
 }
 
 /* ================================================================
@@ -872,7 +904,22 @@ async function compareSheet(left, right, keyCols, o, cfg) {
     .filter(([i, j, u]) => i !== null && i !== undefined && j !== null && j !== undefined
             && !u && !hideL.has(i) && !hideR.has(j))
     .map(([i, j]) => [i, j, left.headers[i] || `col${i+1}`]);
-  const keyOf = (t, r, idx) => idx.map(i => disp(r[i] ?? "")).join("");
+  // "flexible keys" option: key matching forgives representation
+  // differences — " 2,040,981" (text with NBSP + thousand separators) and
+  // 2040981 become the same key. Numbers normalize via toNumber, text is
+  // trimmed; case/inner-whitespace follow the compare options. \x02 marks
+  // numeric keys so "1" can't collide with a text key like "x1".
+  const keyCell = o.flexKey
+    ? v => {
+        const n = toNumber(v);
+        if (n !== null) return "\x02" + n;
+        let s = disp(v).trim();
+        if (o.ignoreCase) s = s.toLowerCase();
+        if (o.ignoreWs) s = s.replace(/\s+/g, " ");
+        return s;
+      }
+    : v => disp(v);
+  const keyOf = (t, r, idx) => idx.map(i => keyCell(r[i] ?? "")).join("");
 
   let lrows = left.rows, rrows = right.rows;
   const cmpKeyArr = (a, b) => {
@@ -912,8 +959,8 @@ async function compareSheet(left, right, keyCols, o, cfg) {
     // interleaving left-only / right-only records at their sorted position
     const keyArr = ([li, rj]) =>
       li !== null && li !== undefined
-        ? lk.map(i => disp(lrows[li][i] ?? ""))
-        : rk.map(j => disp(rrows[rj][j] ?? ""));
+        ? lk.map(i => keyCell(lrows[li][i] ?? ""))
+        : rk.map(j => keyCell(rrows[rj][j] ?? ""));
     aligned.sort((x, y) => cmpKeyArr(keyArr(x), keyArr(y)));
   } else {
     const sigL = lrows.map(r => compared.map(([i]) => disp(r[i] ?? "")).join(""));
@@ -969,12 +1016,16 @@ function stripHeader(t) {
   t.hasHeader = false;
 }
 
-async function groupAgg(t, keyIdxs, numIdx) {
+async function groupAgg(t, keyIdxs, numIdx, flex) {
+  const gk = flex
+    ? v => { const n = toNumber(v);
+             return n !== null ? "\x02" + n : String(v == null ? "" : v).trim(); }
+    : v => v == null ? "" : String(v).trim();
   const m = new Map();
   let yi = 0;
   for (const r of t.rows) {
     if ((++yi & 16383) === 0) await tick();
-    const k = keyIdxs.map(i => r[i] == null ? "" : String(r[i]).trim()).join("\x01");
+    const k = keyIdxs.map(i => gk(r[i])).join("\x01");
     let e = m.get(k);
     if (!e) m.set(k, e = { n: 0, sums: numIdx.map(() => 0) });
     e.n++;
@@ -987,27 +1038,150 @@ async function groupAgg(t, keyIdxs, numIdx) {
   return m;
 }
 
+/* ---------- table store ----------
+   full parsed tables stay on the worker — the UI only gets a small
+   "meta" (headers + preview rows) so multi-hundred-MB files never
+   cross the postMessage boundary */
+const tableStore = new Map(); let tableSeq = 0;
+const fileCtx = new Map(); let fileSeq = 0;   // open workbooks for lazy sheet loads
+const META_ROWS = 200;
+const metaOf = t => {
+  const id = "t" + (++tableSeq);
+  tableStore.set(id, t);
+  return { id, name: t.name, headers: t.headers, hasHeader: t.hasHeader,
+           rows: t.rows.slice(0, META_ROWS), totalRows: t.rows.length,
+           numCols: [...numericCols(t)] };
+};
+const realTable = ref => typeof ref === "string" ? tableStore.get(ref) : ref;
+const strippedCopy = t => !t.hasHeader ? t : { ...t, hasHeader: false,
+  headers: Array(t.headers.length || Math.max(0, ...t.rows.map(r => r.length))).fill(""),
+  rows: [t.headers.map(h => h || null)].concat(t.rows) };
+
+function numericCols(t) {
+  const res = new Set();
+  if (!t) return res;
+  const seen = new Array(t.headers.length).fill(0);
+  const ok = new Array(t.headers.length).fill(0);
+  t.rows.slice(0, 2000).forEach(r => {
+    for (let i = 0; i < t.headers.length; i++) {
+      const v = r[i];
+      if (v === null || v === undefined || v === "") continue;
+      seen[i]++;
+      if (toNumber(v) !== null) ok[i]++;
+    }
+  });
+  for (let i = 0; i < t.headers.length; i++)
+    if (seen[i] > 0 && ok[i] / seen[i] >= 0.9) res.add(i);
+  return res;
+}
+
+function detectKeys(lt, rt, rows) {
+  const paired = rows.filter(rw => rw.l !== null && rw.r !== null);
+  if (!paired.length) return [];
+  const N = 20000;
+  const Ls = lt.rows.slice(0, N), Rs = rt.rows.slice(0, N);
+  const str = v => v == null ? "" : String(v).trim();
+  const stats = paired.map(rw => {
+    const ls = new Set(), rs = new Set();
+    for (const r of Ls) ls.add(str(r[rw.l]));
+    for (const r of Rs) rs.add(str(r[rw.r]));
+    let inter = 0;
+    for (const v of ls) if (rs.has(v)) inter++;
+    return { rw, lU: ls.size, rU: rs.size, inter };
+  });
+  const keyish = rw => /id|key|code|no\.?$|num|date|name|product|ref|sku|item/i
+    .test(String(lt.headers[rw.l] || ""));
+  const cov = s => s.inter / Math.max(s.lU, s.rU) + (keyish(s.rw) ? 0.001 : 0);
+  const uniq = stats.filter(s => s.lU === Ls.length && s.rU === Rs.length);
+  uniq.sort((a, b) => cov(b) - cov(a));
+  if (uniq.length && cov(uniq[0]) > 0.5) return [uniq[0].rw];
+  const cand = stats.filter(s => s.lU > 1).sort((a, b) => b.lU - a.lU).slice(0, 8);
+  let best = null, bestCov = 0.5;
+  for (let a = 0; a < cand.length; a++) for (let b = a + 1; b < cand.length; b++) {
+    const A = cand[a].rw, B = cand[b].rw;
+    const ls = new Set(), rs = new Set();
+    for (const r of Ls) ls.add(str(r[A.l]) + "\x01" + str(r[B.l]));
+    for (const r of Rs) rs.add(str(r[A.r]) + "\x01" + str(r[B.r]));
+    if (ls.size !== Ls.length || rs.size !== Rs.length) continue;
+    let inter = 0;
+    for (const v of ls) if (rs.has(v)) inter++;
+    const c = inter / Math.max(ls.size, rs.size) + (keyish(A) || keyish(B) ? 0.001 : 0);
+    if (c > bestCov) { bestCov = c; best = [A, B]; }
+  }
+  return best || (paired[0] ? [paired[0]] : []);
+}
+
+function mergeTables(tables) {
+  const idx = new Map(), headers = [], rows = [];
+  for (const t of tables)
+    t.headers.forEach(h => { if (!idx.has(h)) { idx.set(h, headers.length); headers.push(h); } });
+  for (const t of tables) {
+    const map = t.headers.map(h => idx.get(h));
+    for (const r of t.rows) {
+      const nr = new Array(headers.length).fill(null);
+      for (let i = 0; i < r.length; i++) nr[map[i]] = r[i];
+      rows.push(nr);
+    }
+  }
+  return { name: "combined", headers, rows, hasHeader: true };
+}
+
 /* ---------- worker protocol ----------
-   commands: load {file} -> progress/tables | compare {jobs,o} -> progress/results
-             agg {table,keys,nums} -> agg.  errors -> error. */
+   commands: load {file} -> progress/tables(metas,sheets,fileId) — only the
+             FIRST sheet's rows are parsed; loadSheet {fileId,name} -> sheet
+             streams any other sheet on demand | compare {jobs(table ids),o}
+             -> progress/results | agg {tables(ids)|table,keys,nums,flex} -> agg
+             | keys {l,r,rows} -> keys | drop {ids,fileId?} -> done.
+             errors -> error. */
 self.onmessage = async e => {
   const m = e.data, id = m.id;
   const post = (type, extra) => self.postMessage(Object.assign({ id, type }, extra));
   try {
     if (m.cmd === "load") {
-      const tables = await loadFile(m.file, n => post("progress", { rows: n }));
-      post("tables", { tables });
+      const ctx = await openFile(m.file);
+      const fileId = "f" + (++fileSeq);
+      ctx.metas = new Map();
+      fileCtx.set(fileId, ctx);
+      const first = ctx.order ? ctx.order[0] : ctx.name;
+      const t = await sheetTable(ctx, first, n => post("progress", { rows: n }));
+      const meta = metaOf(t);
+      ctx.metas.set(t.name, meta);
+      post("tables", { tables: [meta], sheets: ctx.order || [t.name], fileId });
+    } else if (m.cmd === "loadSheet") {
+      const ctx = fileCtx.get(m.fileId);
+      if (!ctx) throw new Error("file was replaced — reload it");
+      let meta = ctx.metas.get(m.name);
+      if (!meta) {
+        const names = ctx.order || [ctx.name];
+        if (!names.includes(m.name)) throw new Error(`sheet "${m.name}" not found in the file`);
+        const t = await sheetTable(ctx, m.name, n => post("progress", { rows: n }));
+        meta = metaOf(t);
+        ctx.metas.set(m.name, meta);
+      }
+      post("sheet", { table: meta });
     } else if (m.cmd === "compare") {
       const results = [];
       for (const j of m.jobs) {
-        if (m.o.noHeader) [j.l, j.r].forEach(t => { if (t.hasHeader) stripHeader(t); });
-        results.push(await compareSheet(j.l, j.r, [], m.o, j.cfg));
+        let l = realTable(j.l), r = realTable(j.r);
+        if (!l || !r) throw new Error("files were replaced — reload and compare again");
+        if (m.o.noHeader) { l = strippedCopy(l); r = strippedCopy(r); }
+        results.push(await compareSheet(l, r, [], m.o, j.cfg));
         post("progress", { rows: results.length });
       }
       post("results", { results });
     } else if (m.cmd === "agg") {
-      const a = await groupAgg(m.table, m.keys, m.nums);
+      const t = m.tables ? mergeTables(m.tables.map(realTable)) : realTable(m.table);
+      const a = await groupAgg(t, m.keys, m.nums, m.flex);
       post("agg", { entries: [...a.entries()] });
+    } else if (m.cmd === "keys") {
+      const l = realTable(m.l), r = realTable(m.r);
+      if (!l || !r) throw new Error("files were replaced — reload and compare again");
+      const rows = m.rows.map(([l, r]) => ({ l, r }));
+      post("keys", { keys: detectKeys(l, r, rows).map(rw => [rw.l, rw.r]) });
+    } else if (m.cmd === "drop") {
+      (m.ids || []).forEach(i => tableStore.delete(i));
+      if (m.fileId) fileCtx.delete(m.fileId);
+      post("done");
     } else {
       throw new Error("unknown command " + m.cmd);
     }
@@ -1024,6 +1198,8 @@ self.onmessage = async e => {
    ================================================================ */
 
 const EQUAL = 0, UNIMPORTANT = 1, IMPORTANT = 2;
+// strip the \x02 numeric-key marker when showing group keys to the user
+const unkey = v => v.charCodeAt(0) === 2 ? v.slice(1) : v;
 const disp = v => {
   if (v === null || v === undefined) return "";
   if (typeof v === "number" && Number.isInteger(v)) return String(v);
@@ -1074,7 +1250,16 @@ try {
 } catch (e) { engine = null; }
 if (!engine && srcEl)
   engDirect = new Function(srcEl.textContent +
-    ";return {loadFile,compareSheet,groupAgg,stripHeader};")();
+    ";return {openFile,sheetTable,compareSheet,groupAgg,stripHeader,detectKeys,numericCols,mergeTables};")();
+const META_ROWS = 200;
+const directStore = new Map(); let dirSeq = 0;
+const directFileCtx = new Map(); let dirFileSeq = 0;
+const metaOfD = t => {
+  const id = "d" + (++dirSeq); directStore.set(id, t);
+  return { id, name: t.name, headers: t.headers, hasHeader: t.hasHeader,
+           rows: t.rows.slice(0, META_ROWS), totalRows: t.rows.length,
+           numCols: [...engDirect.numericCols(t)] };
+};
 let engSeq = 0;
 const engReqs = new Map();
 if (engine) engine.onmessage = e => {
@@ -1088,25 +1273,60 @@ async function eng(payload, progress) {
   if (!engine && !engDirect)
     throw new Error("compare engine unavailable — use the standalone compare.html");
   if (engDirect) {                       // no Worker support — run inline
-    if (payload.cmd === "load")
-      return { tables: await engDirect.loadFile(payload.file, progress) };
+    const rt = ref => typeof ref === "string" ? directStore.get(ref) : ref;
+    const dead = () => { throw new Error("files were replaced — reload and compare again"); };
+    if (payload.cmd === "load") {
+      const ctx = await engDirect.openFile(payload.file);
+      const fileId = "f" + (++dirFileSeq);
+      ctx.metas = new Map();
+      directFileCtx.set(fileId, ctx);
+      const first = ctx.order ? ctx.order[0] : ctx.name;
+      const t = await engDirect.sheetTable(ctx, first, progress);
+      const meta = metaOfD(t);
+      ctx.metas.set(t.name, meta);
+      return { tables: [meta], sheets: ctx.order || [t.name], fileId };
+    }
+    if (payload.cmd === "loadSheet") {
+      const ctx = directFileCtx.get(payload.fileId);
+      if (!ctx) throw new Error("file was replaced — reload it");
+      let meta = ctx.metas.get(payload.name);
+      if (!meta) {
+        const names = ctx.order || [ctx.name];
+        if (!names.includes(payload.name)) throw new Error(`sheet "${payload.name}" not found in the file`);
+        meta = metaOfD(await engDirect.sheetTable(ctx, payload.name, progress));
+        ctx.metas.set(payload.name, meta);
+      }
+      return { table: meta };
+    }
     if (payload.cmd === "compare") {
-      const cl = t => ({ ...t, headers: t.headers.slice(), rows: t.rows.map(r => r.slice()) });
+      const strip = t => !t.hasHeader ? t : { ...t, hasHeader: false,
+        headers: Array(t.headers.length || Math.max(0, ...t.rows.map(r => r.length))).fill(""),
+        rows: [t.headers.map(h => h || null)].concat(t.rows) };
       const results = [];
       for (const j of payload.jobs) {
-        let l = j.l, r = j.r;
-        if (payload.o.noHeader) {
-          l = cl(l); r = cl(r);
-          if (l.hasHeader) engDirect.stripHeader(l);
-          if (r.hasHeader) engDirect.stripHeader(r);
-        }
+        let l = rt(j.l), r = rt(j.r);
+        if (!l || !r) dead();
+        if (payload.o.noHeader) { l = strip(l); r = strip(r); }
         results.push(await engDirect.compareSheet(l, r, [], payload.o, j.cfg));
         if (progress) progress(results.length);
       }
       return { results };
     }
-    if (payload.cmd === "agg")
-      return { entries: [...(await engDirect.groupAgg(payload.table, payload.keys, payload.nums)).entries()] };
+    if (payload.cmd === "agg") {
+      const t = payload.tables ? engDirect.mergeTables(payload.tables.map(rt)) : rt(payload.table);
+      return { entries: [...(await engDirect.groupAgg(t, payload.keys, payload.nums, payload.flex)).entries()] };
+    }
+    if (payload.cmd === "keys") {
+      const l = rt(payload.l), r = rt(payload.r);
+      if (!l || !r) dead();
+      const rows = payload.rows.map(([l, r]) => ({ l, r }));
+      return { keys: engDirect.detectKeys(l, r, rows).map(rw => [rw.l, rw.r]) };
+    }
+    if (payload.cmd === "drop") {
+      (payload.ids || []).forEach(i => directStore.delete(i));
+      if (payload.fileId) directFileCtx.delete(payload.fileId);
+      return {};
+    }
     throw new Error("unknown command " + payload.cmd);
   }
   const id = ++engSeq;
@@ -1119,10 +1339,10 @@ async function eng(payload, progress) {
 // column config is keyed by the LEFT sheet name — if that sheet gets
 // re-paired with a different RIGHT sheet (per-side sheet pickers), the old
 // mapping's right-column indexes are stale and must be rebuilt
-const cfgFor = (lt, rt) => {
+const cfgFor = async (lt, rt) => {
   if (state.colCfgR[lt.name] !== rt.name) delete state.colCfg[lt.name];
   state.colCfgR[lt.name] = rt.name;
-  return state.colCfg[lt.name] || (state.colCfg[lt.name] = defaultRows(lt, rt));
+  return state.colCfg[lt.name] || (state.colCfg[lt.name] = await defaultRows(lt, rt));
 };
 
 const $ = id => document.getElementById(id);
@@ -1142,12 +1362,12 @@ setupDrop("dropR", "fileR", "R");
 // keep the preview panels' scroll in sync: vertical keeps records level,
 // horizontal is column-anchored so the same mapped field lines up on both sides
 function colPairMaps() {
-  const sides = sheetSides();
-  if (!sides) return null;
-  const [lt, , key] = sides;
+  const s = sheetNames();
+  if (!s) return null;
+  const [lname, , key] = s;
   const l2r = new Map(), r2l = new Map();
   const sr = state.lastResults &&
-    state.lastResults.results.find(x => x.name === lt.name);
+    state.lastResults.results.find(x => x.name === lname);
   if (sr) sr.compared.forEach(([i, j]) => { l2r.set(i, j); r2l.set(j, i); });
   else (state.colCfg[key] || []).forEach(rw => {
     if (rw.l !== null && rw.r !== null && !rw.unimp) { l2r.set(rw.l, rw.r); r2l.set(rw.r, rw.l); }
@@ -1198,17 +1418,33 @@ function syncHScroll(src, dst, maps) {
 }
 
 // shared post-load path — used by both file drops
-function acceptTables(tables, name, side) {
+function acceptTables(tables, name, side, sheets, fileId) {
+  const old = state[side];
+  if (old) eng({ cmd: "drop", ids: old.map(t => t.id).filter(Boolean),
+                 fileId: state[side + "fileId"] }).catch(() => {});
   state[side] = tables;
+  state[side + "sheets"] = sheets || tables.map(t => t.name);
+  state[side + "fileId"] = fileId || null;
   state[side + "name"] = name;
   const z = $("drop" + side);
   z.classList.add("loaded");
   $("name" + side).textContent = name;
-  $("meta" + side).textContent =
-    tables.map(t => `${t.name}: ${t.rows.length} rows × ${t.headers.length} cols`).join("   |   ");
   refreshSheets();
+  updateMeta(side);
   if (state.L || state.R) initGroupBy();                          // group-by works on one file too
   if (state.L && state.R) { loadCfgs(); scheduleCompare(); }      // compare goes live once both files are in
+}
+
+// the upload box mirrors the sheet currently selected, not just the
+// first sheet that was parsed at load
+function updateMeta(side) {
+  const names = state[side + "sheets"] || [];
+  const sel = $("optSheet" + side).value || names[0];
+  const t = (state[side] || []).find(x => x.name === sel);
+  const multi = names.length > 1 ? ` · ${names.length} sheets` : "";
+  $("meta" + side).textContent = !sel ? "" :
+    t ? `${t.name}: ${(t.totalRows ?? t.rows.length).toLocaleString("en-US")} rows × ${t.headers.length} cols${multi}`
+      : `${sel}${multi}`;
 }
 
 async function pick(file, side) {
@@ -1217,7 +1453,7 @@ async function pick(file, side) {
     $("meta" + side).textContent = "reading…";
     const m = await eng({ cmd: "load", file },
       n => { $("meta" + side).textContent = `reading… ${n.toLocaleString("en-US")} rows`; });
-    acceptTables(m.tables, file.name, side);
+    acceptTables(m.tables, file.name, side, m.sheets, m.fileId);
   } catch (e) {
     $("meta" + side).textContent = "";
     $("err").textContent = `Failed to read ${file.name}: ${e.message}`;
@@ -1225,12 +1461,15 @@ async function pick(file, side) {
 }
 
 function refreshSheets() {
-  [["optSheetL", state.L], ["optSheetR", state.R]].forEach(([id, tabs]) => {
+  [["optSheetL", "Lsheets"], ["optSheetR", "Rsheets"]].forEach(([id, key]) => {
     const sel = $(id), cur = sel.value;
-    const names = (tabs || []).map(t => t.name);
-    sel.innerHTML = `<option value="">All / auto</option>` +
-      names.map(n => `<option>${esc(n)}</option>`).join("");
-    sel.value = names.includes(cur) ? cur : "";
+    const names = state[key] || [];
+    // only real sheets are offered — comparing every sheet at once was
+    // confusing, so the compare always sticks to the selected pair
+    sel.innerHTML = names.map(n => `<option>${esc(n)}</option>`).join("");
+    // default to the first sheet — it is already parsed, so the initial
+    // compare touches only the selected pair and other sheets stay lazy
+    sel.value = names.includes(cur) ? cur : (names[0] || "");
   });
   renderColMap();
 }
@@ -1250,77 +1489,76 @@ const sampleOf = (t, i) => {
   return "";
 };
 
-function sheetSides() {
-  // returns [leftTable, rightTable, cfgKey] the panel is configuring, or null
+// only sheet NAMES are needed by some callers — the full list is known
+// as soon as the file opens, before its sheets are ever parsed
+function sheetNames() {
+  // returns [leftName, rightName, cfgKey] the panel is configuring, or null
   if (!state.L || !state.R) return null;
   const sl = $("optSheetL").value, sr = $("optSheetR").value;
-  let l = sl ? state.L.find(t => t.name === sl) : null;
-  let r = sr ? state.R.find(t => t.name === sr) : null;
-  if (sl && !sr) r = state.R.find(t => t.name === sl);   // unpicked side auto-matches by name
-  if (sr && !sl) l = state.L.find(t => t.name === sr);
+  const LS = state.Lsheets || [], RS = state.Rsheets || [];
+  let l = sl, r = sr;
+  if (sl && !sr && RS.includes(sl)) r = sl;      // unpicked side auto-matches by name
+  if (sr && !sl && LS.includes(sr)) l = sr;
   if (!l || !r) {
-    if (!sl && !sr && state.L.length === 1 && state.R.length === 1)
-      [l, r] = [state.L[0], state.R[0]];
+    if (!sl && !sr && LS.length === 1 && RS.length === 1) { l = LS[0]; r = RS[0]; }
     else return null;
   }
-  return [l, r, l.name];
+  return [l, r, l];
 }
 
-// pick the column(s) that uniquely identify matching records on both sides:
-// a single column unique in both files, else a unique column pair, else the
-// first paired column. Candidates are also ranked by how many records their
-// key values actually match across the files.
-function detectKeys(lt, rt, rows) {
-  const paired = rows.filter(rw => rw.l !== null && rw.r !== null);
-  if (!paired.length) return [];
-  const N = 20000;
-  const Ls = lt.rows.slice(0, N), Rs = rt.rows.slice(0, N);
-  const str = v => v == null ? "" : String(v).trim();
-  const stats = paired.map(rw => {
-    const ls = new Set(), rs = new Set();
-    for (const r of Ls) ls.add(str(r[rw.l]));
-    for (const r of Rs) rs.add(str(r[rw.r]));
-    let inter = 0;
-    for (const v of ls) if (rs.has(v)) inter++;
-    return { rw, lU: ls.size, rU: rs.size, inter };
-  });
-  // tiny bonus toward identifier-looking names so natural keys win ties
-  const keyish = rw => /id|key|code|no\.?$|num|date|name|product|ref|sku|item/i
-    .test(String(lt.headers[rw.l] || ""));
-  const cov = s => s.inter / Math.max(s.lU, s.rU) + (keyish(s.rw) ? 0.001 : 0);
-  const uniq = stats.filter(s => s.lU === Ls.length && s.rU === Rs.length && Ls.length && Rs.length);
-  uniq.sort((a, b) => cov(b) - cov(a));
-  if (uniq.length && cov(uniq[0]) > 0.5) return [uniq[0].rw];
-  // no unique single column: try pairs among the more selective columns
-  const cand = stats.filter(s => s.lU > 1).sort((a, b) => b.lU - a.lU).slice(0, 8);
-  let best = null, bestCov = 0.5;
-  for (let a = 0; a < cand.length; a++) for (let b = a + 1; b < cand.length; b++) {
-    const A = cand[a].rw, B = cand[b].rw;
-    const ls = new Set(), rs = new Set();
-    for (const r of Ls) ls.add(str(r[A.l]) + "\x01" + str(r[B.l]));
-    for (const r of Rs) rs.add(str(r[A.r]) + "\x01" + str(r[B.r]));
-    if (ls.size !== Ls.length || rs.size !== Rs.length) continue;
-    let inter = 0;
-    for (const v of ls) if (rs.has(v)) inter++;
-    const c = inter / Math.max(ls.size, rs.size) + (keyish(A) || keyish(B) ? 0.001 : 0);
-    if (c > bestCov) { bestCov = c; best = [A, B]; }
-  }
-  return best || (paired[0] ? [paired[0]] : []);
+// metas arrive with only the first sheet parsed — later sheets stream in
+// from the engine on demand, then stay cached in state
+async function ensureSheet(side, name) {
+  const tabs = state[side] || [];
+  const t = tabs.find(x => x.name === name);
+  if (t || !state[side + "fileId"]) return t || null;
+  $("busy").textContent = `loading sheet "${name}"…`;
+  $("busy").style.display = "";
+  try {
+    const m = await eng({ cmd: "loadSheet", fileId: state[side + "fileId"], name },
+      n => { $("busy").textContent = `loading "${name}"… ${n.toLocaleString("en-US")} rows`; });
+    if (!tabs.find(x => x.name === m.table.name)) tabs.push(m.table);  // concurrent ensures
+    updateMeta(side);
+    // a mapping saved for this sheet applies when it finally loads
+    const sv = state.savedCfgs;
+    if (sv && !state.colCfg[m.table.name] && sv.colCfg && sv.colCfg[m.table.name]) {
+      const rows = sv.colCfg[m.table.name];
+      if (!rows.some(rw => (rw.l ?? -1) >= m.table.headers.length)) {
+        state.colCfg[m.table.name] = rows;
+        state.colCfgR[m.table.name] = (sv.colCfgR || {})[m.table.name];
+      }
+    }
+    return m.table;
+  } finally { $("busy").style.display = "none"; }
 }
 
-function defaultRows(lt, rt) {
+async function sheetSides() {
+  // returns [leftTable, rightTable, cfgKey] the panel is configuring, or null
+  const s = sheetNames();
+  if (!s) return null;
+  const l = await ensureSheet("L", s[0]), r = await ensureSheet("R", s[1]);
+  return l && r ? [l, r, s[2]] : null;
+}
+
+async function defaultRows(lt, rt) {
   const { pairs, rightOnly } = alignColumns(lt, rt);
   const rows = pairs.map(([i, j]) => ({ l: i, r: j, key: false, unimp: false }));
   const usedR = new Set(pairs.map(([, j]) => j));
   rt.headers.forEach((_, j) => { if (!usedR.has(j)) rows.push({ l: null, r: j, key: false, unimp: false }); });
-  // auto-detect the identifying key columns on load
-  detectKeys(lt, rt, rows).forEach(rw => { rw.key = true; rw.auto = true; });
+  // auto-detect key columns — runs in the engine where the full rows
+  // live, not on the preview slice kept on this side
+  if (lt.id && rt.id) {
+    const k = await eng({ cmd: "keys", l: lt.id, r: rt.id,
+                          rows: rows.map(rw => [rw.l, rw.r]) });
+    const keySet = new Set(k.keys.map(([l, r]) => l + "\x01" + r));
+    rows.forEach(rw => { if (keySet.has(rw.l + "\x01" + rw.r)) { rw.key = true; rw.auto = true; } });
+  }
   return rows;
 }
 
-function renderColMap() {
+async function renderColMap() {
   const wrap = $("colmapWrap"), strip = $("colmapStrip"), prev = $("previewWrap");
-  const sides = sheetSides();
+  const sides = await sheetSides();
   if (!sides) {
     wrap.style.display = "none";
     if (state.L || state.R) renderSinglePreview();
@@ -1329,20 +1567,20 @@ function renderColMap() {
   }
   const [lt, rt, key] = sides;
   wrap.style.display = "block";
-  const rows = cfgFor(lt, rt);
+  const rows = await cfgFor(lt, rt);
   const opt = (t, sel) => `<option value="">—</option>` +
     t.headers.map((h, i) => `<option value="${i}"${i === sel ? " selected" : ""}>${esc(colLabel(t, i))}</option>`).join("");
   strip.innerHTML = rows.map((rw, k) => `
     <div class="ccard${rw.l === null || rw.r === null ? " unmatched" : ""}${rw.unimp ? " dim" : ""}">
       <div class="lab">LEFT</div>
-      <select data-k="${k}" data-side="l">${opt(lt, rw.l)}</select>
+      <select data-k="${k}" data-side="l" title="Map a LEFT column to a RIGHT column">${opt(lt, rw.l)}</select>
       ${rw.l !== null ? `<span class="sample">${esc(sampleOf(lt, rw.l))}</span>` : ""}
       <div class="lab">RIGHT</div>
-      <select data-k="${k}" data-side="r">${opt(rt, rw.r)}</select>
+      <select data-k="${k}" data-side="r" title="Map a RIGHT column to a LEFT column">${opt(rt, rw.r)}</select>
       ${rw.r !== null ? `<span class="sample">${esc(sampleOf(rt, rw.r))}</span>` : ""}
       <div class="flags">
-        <label><input type="checkbox" data-k="${k}" data-f="key" ${rw.key ? "checked" : ""} ${rw.l === null || rw.r === null ? "disabled" : ""}> key</label>
-        <label><input type="checkbox" data-k="${k}" data-f="unimp" ${rw.unimp ? "checked" : ""}> unimp</label>
+        <label title="Part of the record key — rows pair up when every key column is equal"><input type="checkbox" data-k="${k}" data-f="key" ${rw.key ? "checked" : ""} ${rw.l === null || rw.r === null ? "disabled" : ""}> key</label>
+        <label title="Hide this column from the comparison and all results"><input type="checkbox" data-k="${k}" data-f="unimp" ${rw.unimp ? "checked" : ""}> unimp</label>
         ${rw.auto && rw.key ? `<span class="keytag" title="auto-detected as an identifying key column">auto</span>` : ""}
       </div>
       ${rw.unimp ? `<span class="hid">hidden from compare</span>` : ""}
@@ -1355,10 +1593,12 @@ function renderColMap() {
 const PREV_ROWS = 40;
 
 // single-file mode: show the loaded file's raw data — no mapping/keys yet
-function renderSinglePreview() {
+async function renderSinglePreview() {
   const side = state.L ? "L" : "R", other = side === "L" ? "R" : "L";
-  const tabs = state[side] || [];
-  const t = tabs.find(x => x.name === $("optSheet" + side).value) || tabs[0];
+  const names = state[side + "sheets"] || [];
+  const want = $("optSheet" + side).value || names[0];
+  if (!want) { $("previewWrap").style.display = "none"; return; }
+  const t = await ensureSheet(side, want);
   if (!t) { $("previewWrap").style.display = "none"; return; }
   $("previewWrap").style.display = "block";
   $("prevTitle" + side).textContent =
@@ -1370,8 +1610,9 @@ function renderSinglePreview() {
   const body = t.rows.slice(0, PREV_ROWS).map((r, ri) =>
     `<tr><td class="rown">${ri + (t.hasHeader ? 2 : 1)}</td>` +
     t.headers.map((_, i) => `<td>${esc(disp(r[i]))}</td>`).join("") + `</tr>`).join("");
-  const more = t.rows.length > PREV_ROWS
-    ? `<tr><td class="rown">…</td><td colspan="${t.headers.length}" style="color:#888">${t.rows.length - PREV_ROWS} more rows</td></tr>` : "";
+  const total = t.totalRows ?? t.rows.length;
+  const more = total > PREV_ROWS
+    ? `<tr><td class="rown">…</td><td colspan="${t.headers.length}" style="color:#888">${total - PREV_ROWS} more rows</td></tr>` : "";
   $("prev" + side).innerHTML =
     `<table class="prev"><tr><td class="rown">#</td>${head}</tr>${body}${more}</table>`;
 }
@@ -1406,8 +1647,9 @@ function renderPreview(lt, rt, cfgRows) {
         const kc = rw && rw.key && rw.l !== null && rw.r !== null ? ` class="keycell"` : "";
         return `<td${kc}>${esc(disp(r[i]))}</td>`;
       }).join("") + `</tr>`).join("");
-    const more = t.rows.length > PREV_ROWS
-      ? `<tr><td class="rown">…</td><td colspan="${vis.length}" style="color:#888">${t.rows.length - PREV_ROWS} more rows</td></tr>` : "";
+    const total = t.totalRows ?? t.rows.length;
+    const more = total > PREV_ROWS
+      ? `<tr><td class="rown">…</td><td colspan="${vis.length}" style="color:#888">${total - PREV_ROWS} more rows</td></tr>` : "";
     return `<table class="prev"><tr><td class="rown">#</td>${head}</tr>${body}${more}</table>`;
   };
   // if a comparison already produced results for this sheet, the preview
@@ -1437,8 +1679,8 @@ function renderPreview(lt, rt, cfgRows) {
 }
 
 function togglePreviewKey(th) {
-  const sides = sheetSides();
-  const key = th.dataset.sheet || (sides && sides[2]);
+  const s = sheetNames();
+  const key = th.dataset.sheet || (s && s[2]);
   const rows = state.colCfg[key];
   if (!rows) return;
   const i = +th.dataset.i;
@@ -1453,9 +1695,9 @@ function togglePreviewKey(th) {
 }
 
 function onColChange(ev) {
-  const sides = sheetSides();
-  if (!sides) return;
-  const [lt, rt, key] = sides;
+  const s = sheetNames();
+  if (!s) return;
+  const key = s[2];
   const rows = state.colCfg[key];
   const el = ev.target, k = +el.dataset.k;
   if (el.dataset.f) {
@@ -1483,13 +1725,14 @@ function getOptions() {
     ignoreCase: $("optIC").checked,
     ignoreWs: $("optIW").checked,
     noHeader: $("optNoHdr").checked,
+    flexKey: $("optFlexKey").checked,
   };
 }
 
 
 // remember the user's comparison options between visits
 const OPTS_KEY = "tc_opts_v1";
-const OPT_IDS = ["optNT", "optDT", "optIC", "optIW", "optNoHdr"];
+const OPT_IDS = ["optNT", "optDT", "optIC", "optIW", "optNoHdr", "optFlexKey"];
 function saveOpts() {
   try {
     localStorage.setItem(OPTS_KEY, JSON.stringify(Object.fromEntries(
@@ -1528,6 +1771,7 @@ function loadCfgs() {
     const all = JSON.parse(localStorage.getItem(CFG_KEY) || "{}");
     const e = all[cfgPairKey()];
     if (!e) return;
+    state.savedCfgs = e;
     for (const [k, rows] of Object.entries(e.colCfg || {})) {
       const lt = (state.L || []).find(t => t.name === k);
       // drop saved config whose column indexes can't exist in this sheet
@@ -1539,9 +1783,10 @@ function loadCfgs() {
 }
 
 // every option change re-compares live — no Compare button needed
-["optSheetL", "optSheetR", "optNT", "optDT", "optIC", "optIW", "optNoHdr"].forEach(id =>
-  $(id).onchange = () => { if (id.startsWith("optSheet")) renderColMap(); saveOpts();
-    if (state.L && state.R) scheduleCompare(); });
+["optSheetL", "optSheetR", "optNT", "optDT", "optIC", "optIW", "optNoHdr", "optFlexKey"].forEach(id =>
+  $(id).onchange = () => { if (id.startsWith("optSheet")) {
+      renderColMap(); updateMeta(id === "optSheetL" ? "L" : "R"); }
+    saveOpts(); if (state.L && state.R) scheduleCompare(); });
 
 // debounce live re-compares so rapid key/unimp changes coalesce into one run;
 // a compare already in flight queues exactly one more run (never overlaps)
@@ -1565,35 +1810,42 @@ async function runCompare(doScroll) {
   if (!state.L || !state.R) return;
   $("err").textContent = "";
   const o = getOptions();
-  let L = state.L, R = state.R;
-  if (o.sheetL) L = L.filter(t => t.name === o.sheetL);
-  if (o.sheetR) R = R.filter(t => t.name === o.sheetR);
-  if (o.sheetL && !L.length) { $("err").textContent = `Sheet "${o.sheetL}" not in the LEFT file`; return; }
-  if (o.sheetR && !R.length) { $("err").textContent = `Sheet "${o.sheetR}" not in the RIGHT file`; return; }
+  let LN = state.Lsheets || state.L.map(t => t.name),
+      RN = state.Rsheets || state.R.map(t => t.name);
+  if (o.sheetL) LN = LN.filter(n => n === o.sheetL);
+  if (o.sheetR) RN = RN.filter(n => n === o.sheetR);
+  if (o.sheetL && !LN.length) { $("err").textContent = `Sheet "${o.sheetL}" not in the LEFT file`; return; }
+  if (o.sheetR && !RN.length) { $("err").textContent = `Sheet "${o.sheetR}" not in the RIGHT file`; return; }
   let pairs, unL, unR;
-  if (L.length === 1 && R.length === 1) { pairs = [[L[0], R[0]]]; unL = unR = []; }
+  if (LN.length === 1 && RN.length === 1) { pairs = [[LN[0], RN[0]]]; unL = unR = []; }
   else {
-    const byName = new Map(R.map(t => [t.name, t]));
+    const byName = new Map(RN.map(n => [n, n]));
     pairs = []; unL = [];
-    for (const lt of L) {
-      const rt = byName.get(lt.name);
-      if (rt) { pairs.push([lt, rt]); byName.delete(lt.name); }
-      else unL.push(lt.name);
+    for (const ln of LN) {
+      if (byName.has(ln)) { pairs.push([ln, ln]); byName.delete(ln); }
+      else unL.push(ln);
     }
-    unR = [...byName.values()].map(t => t.name);
+    unR = [...byName.values()];
   }
-  const jobs = pairs.map(([l, r]) => {
+  let jobs;
+  try {
+  jobs = await Promise.all(pairs.map(async ([ln, rn]) => {
+    const [l, r] = await Promise.all([ensureSheet("L", ln), ensureSheet("R", rn)]);
     // sheets never configured in the panel still get the default
     // first-column key — much faster than content alignment
-    const cfgRows = cfgFor(l, r);
-    return { l, r, cfg: {
+    const cfgRows = await cfgFor(l, r);
+    return { l: l.id, r: r.id, cfg: {
       pairs: cfgRows.map(rw => [rw.l, rw.r, rw.unimp]),
       keys: cfgRows.filter(rw => rw.key && !rw.unimp && rw.l !== null && rw.r !== null)
                    .map(rw => [rw.l, rw.r]),
     }};
-  });
-  const m = await eng({ cmd: "compare", jobs, o },
-    n => { $("busy").textContent = pairs.length > 1 ? `comparing… ${n}/${pairs.length} sheets` : "comparing…"; });
+  }));
+  } catch (e) { $("err").textContent = e.message; return; }
+  let m;
+  try {
+    m = await eng({ cmd: "compare", jobs, o },
+      n => { $("busy").textContent = pairs.length > 1 ? `comparing… ${n}/${pairs.length} sheets` : "comparing…"; });
+  } catch (e) { $("err").textContent = e.message; return; }
   const results = m.results;
   state.lastResults = { results, unL, unR, o };
   state.selBySheet = {};
@@ -1733,7 +1985,16 @@ $("btnHtml").onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 
-$("btnReset").onclick = () => location.reload();
+// reset = reload into a true default state: the persisted options and
+// saved column mappings must go too, or restoreOpts/loadCfgs would put
+// every old value right back after the reload
+$("btnReset").onclick = () => {
+  try {
+    localStorage.removeItem(OPTS_KEY);
+    localStorage.removeItem(CFG_KEY);
+  } catch (e) {}
+  location.reload();
+};
 
 // Find box: Enter jumps the record inspector + preview to the first
 // record (in filter order) whose key or any cell contains the text
@@ -1956,9 +2217,9 @@ function render(results, unL, unR, doScroll) {
     <span class="stat unimp">unimportant cells: <b>${tot.unimportant}</b></span>
   </div>`);
   out.push(`<div class="fbar"><span class="flab">Show:</span>
-    <button class="fbtn${f === "all" ? " on" : ""}" data-f="all">All (${nAll})</button>
-    <button class="fbtn${f === "diff" ? " on" : ""}" data-f="diff">Differences (${nDiff})</button>
-    <button class="fbtn${f === "same" ? " on" : ""}" data-f="same">Same (${nAll - nDiff})</button>
+    <button class="fbtn${f === "all" ? " on" : ""}" data-f="all" title="Show every record">All (${nAll})</button>
+    <button class="fbtn${f === "diff" ? " on" : ""}" data-f="diff" title="Show only records that differ or exist on one side">Differences (${nDiff})</button>
+    <button class="fbtn${f === "same" ? " on" : ""}" data-f="same" title="Show only records that are identical">Same (${nAll - nDiff})</button>
   </div>`);
   unL.forEach(n => out.push(`<h2 class="sheet">Sheet only in LEFT: ${esc(n)}</h2>`));
   unR.forEach(n => out.push(`<h2 class="sheet">Sheet only in RIGHT: ${esc(n)}</h2>`));
@@ -2010,28 +2271,23 @@ const gbState = { lt: null, rt: null, cols: [], numCols: [], keyOrder: [], lastX
 
 function gbSheetNames() {
   const names = [];
-  (state.L || []).forEach(t => { if (!names.includes(t.name)) names.push(t.name); });
-  (state.R || []).forEach(t => { if (!names.includes(t.name)) names.push(t.name); });
+  (state.Lsheets || []).forEach(n => { if (!names.includes(n)) names.push(n); });
+  (state.Rsheets || []).forEach(n => { if (!names.includes(n)) names.push(n); });
   return names;
 }
 
 // columns whose values are >=90% numeric in the first 2000 rows
-function numericCols(t) {
-  const res = new Set();
-  if (!t) return res;
-  const seen = new Array(t.headers.length).fill(0);
-  const ok = new Array(t.headers.length).fill(0);
-  t.rows.slice(0, 2000).forEach(r => {
-    for (let i = 0; i < t.headers.length; i++) {
-      const v = r[i];
-      if (v === null || v === undefined || v === "") continue;
-      seen[i]++;
-      if (toNumber(v) !== null) ok[i]++;
+// merged-header indexes that are numeric in at least one source sheet —
+// the engine computes each sheet's numCols over its full rows at load
+function mergeNumSet(tables) {
+  const headers = mergeHeadersOnly(tables), num = new Set();
+  headers.forEach((h, j) => {
+    for (const t of tables) {
+      const i = t.headers.indexOf(h);
+      if (i >= 0 && t.numCols && t.numCols.includes(i)) { num.add(j); break; }
     }
   });
-  for (let i = 0; i < t.headers.length; i++)
-    if (seen[i] > 0 && ok[i] / seen[i] >= 0.9) res.add(i);
-  return res;
+  return num;
 }
 
 // group-by column candidates: mapped columns once, unmatched ones tagged
@@ -2052,21 +2308,13 @@ function gbCols(lt, rt) {
 }
 
 
-// combine several sheets of one file into a single logical table:
-// union of headers, all rows appended (columns absent in a sheet read blank)
-function mergeTables(tables) {
-  const idx = new Map(), headers = [], rows = [];
+// header union of several sheets — the engine merges the real rows for
+// aggregation; this side only needs the column order for key/num indexes
+function mergeHeadersOnly(tables) {
+  const idx = new Map(), headers = [];
   for (const t of tables)
     t.headers.forEach(h => { if (!idx.has(h)) { idx.set(h, headers.length); headers.push(h); } });
-  for (const t of tables) {
-    const map = t.headers.map(h => idx.get(h));
-    for (const r of t.rows) {
-      const nr = new Array(headers.length).fill(null);
-      for (let i = 0; i < r.length; i++) nr[map[i]] = r[i];
-      rows.push(nr);
-    }
-  }
-  return { name: "combined", headers, rows, hasHeader: true };
+  return headers;
 }
 
 function initGroupBy() {
@@ -2079,11 +2327,20 @@ function initGroupBy() {
   gbPopulate();
 }
 
-function gbPopulate() {
+async function gbPopulate() {
   const sel = new Set([...$("gbSheets").querySelectorAll(".chip.on")]
     .map(ch => ch.dataset.v));
-  const lts = (state.L || []).filter(t => sel.has(t.name));
-  const rts = (state.R || []).filter(t => sel.has(t.name));
+  const lts = [], rts = [];
+  try {
+    for (const n of sel) {
+      if ((state.Lsheets || []).includes(n)) lts.push(await ensureSheet("L", n));
+      if ((state.Rsheets || []).includes(n)) rts.push(await ensureSheet("R", n));
+    }
+  } catch (e) {
+    $("gbOut").innerHTML = `<p class="err">${esc(e.message)}</p>`; return;
+  }
+  const lt2 = lts.filter(Boolean), rt2 = rts.filter(Boolean);
+  lts.length = 0; lts.push(...lt2); rts.length = 0; rts.push(...rt2);
   if (!lts.length && !rts.length) {
     gbState.lt = gbState.rt = null; gbState.cols = []; gbState.numCols = [];
     gbState.lastXlsx = null;
@@ -2092,10 +2349,11 @@ function gbPopulate() {
     $("gbOut").innerHTML = `<p class="muted">select at least one sheet</p>`;
     return;
   }
-  gbState.lt = lts.length ? mergeTables(lts) : null;
-  gbState.rt = rts.length ? mergeTables(rts) : null;
+  gbState.lt = lts.length ? { headers: mergeHeadersOnly(lts), ids: lts.map(t => t.id) } : null;
+  gbState.rt = rts.length ? { headers: mergeHeadersOnly(rts), ids: rts.map(t => t.id) } : null;
   gbState.cols = gbCols(gbState.lt, gbState.rt);
-  const numL = numericCols(gbState.lt), numR = numericCols(gbState.rt);
+  const numL = lts.length ? mergeNumSet(lts) : new Set(),
+        numR = rts.length ? mergeNumSet(rts) : new Set();
   gbState.numCols = gbState.cols.filter(c =>
     (c.l !== null && numL.has(c.l)) || (c.r !== null && numR.has(c.r)));
   // default-checked = the compare key columns of the first selected sheet
@@ -2148,10 +2406,13 @@ async function gbRender() {
   }
   const kcs = keySel.map(i => cols[i]);
   const lKeys = kcs.map(c => c.l), rKeys = kcs.map(c => c.r);
-  const aggL = lt && lKeys.every(i => i !== null)
-    ? new Map((await eng({ cmd: "agg", table: lt, keys: lKeys, nums: sums.map(c => c.l) })).entries) : null;
-  const aggR = rt && rKeys.every(i => i !== null)
-    ? new Map((await eng({ cmd: "agg", table: rt, keys: rKeys, nums: sums.map(c => c.r) })).entries) : null;
+  let aggL = null, aggR = null;
+  try {
+    aggL = lt && lKeys.every(i => i !== null)
+      ? new Map((await eng({ cmd: "agg", tables: lt.ids, keys: lKeys, nums: sums.map(c => c.l), flex: $("optFlexKey").checked })).entries) : null;
+    aggR = rt && rKeys.every(i => i !== null)
+      ? new Map((await eng({ cmd: "agg", tables: rt.ids, keys: rKeys, nums: sums.map(c => c.r), flex: $("optFlexKey").checked })).entries) : null;
+  } catch (e) { $("gbOut").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   const tol = +$("optNT").value || 0;
   const keys = new Set();
   if (aggL) for (const k of aggL.keys()) keys.add(k);
@@ -2188,10 +2449,10 @@ async function gbRender() {
     const xr = [];
     // any real delta anywhere in the row flags the group key cell too
     const hasDelta = ds.some(x => x.flag);
-    k.split("\x01").forEach(v => xr.push({ v, s: hasDelta ? 2 : 0 }));
+    k.split("\x01").forEach(v => xr.push({ v: unkey(v), s: hasDelta ? 2 : 0 }));
     if (lt) xr.push({ v: eL ? eL.n : "", s: 0 });
     if (rt) xr.push({ v: eR ? eR.n : "", s: 0 });
-    let tds = `<td${hasDelta ? ' class="kdz"' : ""}>${esc(k.replace(/\x01/g, " | "))}</td>` +
+    let tds = `<td${hasDelta ? ' class="kdz"' : ""}>${esc(k.split("\x01").map(unkey).join(" | "))}</td>` +
       (lt ? (eL ? `<td class="num">${eL.n}</td>` : dash) : "") +
       (rt ? (eR ? `<td class="num">${eR.n}</td>` : dash) : "");
     ds.forEach(({ c, x, l, r, d, flag }) => {
