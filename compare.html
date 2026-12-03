@@ -2468,11 +2468,9 @@ async function gbPopulate() {
   // every column may be summed on demand — numSet only drives which
   // chips start ON; the rest stay available dimmed (strings count as 0)
   gbState.numSet = gbNumSet();
-  // default-checked = the compare key columns of the first selected sheet
-  const sr = state.lastResults && state.lastResults.results.find(s => s.name === [...sel][0]);
-  const defNames = new Set();
-  if (sr) (sr.keyL || []).forEach(i => { const h = (sr.headersL || [])[i]; if (h) defNames.add(h); });
-  gbState.keyOrder = gbState.cols.map((c, i) => i).filter(i => defNames.has(gbState.cols[i].lname));
+  // nothing is pre-grouped — the user picks the group-by columns
+  // explicitly, in the order they click them
+  gbState.keyOrder = [];
   gbPaintCols();
   renderGbNums();
   gbRender();
@@ -2536,12 +2534,15 @@ function gbRemap() {
 }
 
 // the Sum box lists detected numeric columns plus any column the user
-// copied over from Group-by; copied chips start on and toggle like the rest
+// copied over from Group-by; copied chips start on and toggle like the
+// rest. A column already picked as a group-by key starts OFF — summing
+// key fields (IDs, codes) is meaningless and looks like a bug
 function renderGbNums() {
   const html = gbState.cols.map((c, i) => {
     const num = gbState.numSet.has(i), copy = gbState.copied.has(i);
     if (!num && !copy) return "";
-    return `<span class="chip on" data-i="${i}"${
+    const on = copy || !gbState.keyOrder.includes(i);
+    return `<span class="chip${on ? " on" : ""}" data-i="${i}"${
       num ? "" : ' title="copied column — text values count as 0"'}>${esc(c.name)}</span>`;
   }).join("");
   $("gbNums").innerHTML = html || `<span class="muted">no numeric columns detected</span>`;
