@@ -1,8 +1,11 @@
 # table-compare — local Beyond Compare "Table Compare" for Excel/CSV
 
+<!--
 > **License:** free to use for any purpose; source is visible for
 > transparency but may not be copied, rehosted, or rebranded — see
 > [`LICENSE`](LICENSE).
+-->
+<!-- former license note — no longer in effect; the project is public -->
 
 Replicates the parts of Beyond Compare you use for `.xlsx` / `.csv`
 comparison — two ways to run it:
@@ -109,6 +112,10 @@ comparison re-runs by itself.
 - Pivot-style reconciliation: pick **Sheets** (multiple — their rows are
   combined), **Group by** columns (multiple — composite groups), and
   **Sum** columns (auto-detected numerics).
+- **Column mappings carry over**: a pair you remapped in the Columns strip
+  sums as one `Σ L | Σ R | Δ` column even when the two headers differ —
+  shown as `left name ⇄ right name`. Explicitly unmapped columns stay
+  one-sided.
 - Works with **one file or two**: a single loaded file gives a one-sided
   summary (row counts + sums per group) — handy for validating raw data
   on its own. With two files the groups show both sides plus `Δ`.
