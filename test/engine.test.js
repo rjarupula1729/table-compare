@@ -132,7 +132,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const mk = rows => ({ name: "S", hasHeader: true, headers: ["id", "v"], rows });
   const cmp = async (L, R, o = {}) => (await call({ cmd: "compare",
     jobs: [{ l: L, r: R, cfg: { pairs: [[0, 0, false], [1, 1, false]], keys: [[0, 0]] } }],
-    o: { numTol: 0, dateTol: 0, unimportantCols: new Set(), ignoreCase: false, ignoreWs: false, noHeader: false, flexKey: false, ...o } })).results[0];
+    o: { numDec: 0, dateTol: 0, unimportantCols: new Set(), ignoreCase: false, ignoreWs: false, noHeader: false, flexKey: false, ...o } })).results[0];
 
   let sr = await cmp(mk([[1, "a"], [2, "b"]]), mk([[1, "a"], [2, "B"]]));
   ok("compare important diff", sr.stats.different === 1 && sr.stats.important === 1, JSON.stringify(sr.stats));
@@ -150,6 +150,10 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   sr = await cmp(mk([["KEY A", "a"]]), mk([["key a", "a"]]),
                  { flexKey: true, ignoreCase: true, ignoreWs: true });
   ok("flexKey honors case/ws options", sr.stats.different === 1 && sr.stats.unimportant === 1 && sr.stats.leftOnly === 0 && sr.stats.rightOnly === 0, JSON.stringify(sr.stats));
+  sr = await cmp(mk([["130947.7014", "a"]]), mk([["130947.701382857", "a"]]), { flexKey: true });
+  ok("flexKey exact numbers still split", sr.stats.leftOnly === 1 && sr.stats.rightOnly === 1, JSON.stringify(sr.stats));
+  sr = await cmp(mk([["130947.7014", "a"]]), mk([["130947.701382857", "a"]]), { flexKey: true, numDec: 0.001 });
+  ok("flexKey + decimals pairs precision variants", sr.stats.equal === 1, JSON.stringify(sr.stats));
 
   /* store-path compare: jobs reference stored tables by id */
   const mL = await call({ cmd: "load", file: new File(['id,v\n1,a\n2,b\n'], "L.csv") });
@@ -157,7 +161,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   sr = (await call({ cmd: "compare",
     jobs: [{ l: mL.tables[0].id, r: mR.tables[0].id,
              cfg: { pairs: [[0, 0, false], [1, 1, false]], keys: [[0, 0]] } }],
-    o: { numTol: 0, dateTol: 0, unimportantCols: new Set(),
+    o: { numDec: 0, dateTol: 0, unimportantCols: new Set(),
          ignoreCase: false, ignoreWs: false, noHeader: false } })).results[0];
   ok("compare by stored table id", sr.stats.different === 1 && sr.stats.important === 1);
 
@@ -177,7 +181,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     await call({ cmd: "compare",
       jobs: [{ l: mL.tables[0].id, r: mR.tables[0].id,
                cfg: { pairs: [[0, 0]], keys: [[0, 0]] } }],
-      o: { numTol: 0, dateTol: 0, unimportantCols: new Set(),
+      o: { numDec: 0, dateTol: 0, unimportantCols: new Set(),
            ignoreCase: false, ignoreWs: false, noHeader: false } });
     ok("dropped id rejected", false);
   } catch (e) { ok("dropped id rejected", /replaced/.test(e.message)); }

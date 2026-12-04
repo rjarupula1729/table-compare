@@ -302,12 +302,12 @@
     <select id="optSheetL"></select></label>
   <label title="Which sheet of the RIGHT file to compare — only the selected pair is compared; other sheets load when picked">Sheet R
     <select id="optSheetR"></select></label>
-  <label title="Numbers closer than this count as equal — e.g. 0.01 forgives rounding differences">Numeric tolerance<input type="number" id="optNT" value="0" step="any" min="0"></label>
+  <label title="Numbers equal when they match to this many decimal places — e.g. 4 makes 130947.7014 = 130947.701382857. 0 = exact">Decimals<input type="number" id="optNT" value="0" step="1" min="0" max="15"></label>
   <label title="Dates within this many days of each other count as equal">Date tolerance (days)<input type="number" id="optDT" value="0" step="any" min="0"></label>
   <label class="chk" title="'ABC' and 'abc' count as equal — the difference still shows as unimportant"><input type="checkbox" id="optIC"> ignore case</label>
   <label class="chk" title="Extra spaces inside values are ignored — the difference still shows as unimportant"><input type="checkbox" id="optIW"> ignore whitespace</label>
   <label class="chk" title="First row of the files is data, not column names"><input type="checkbox" id="optNoHdr"> no header row</label>
-  <label class="chk" title="Match key values forgiving format: ' 2,040,981' = 2040981, trims spaces"><input type="checkbox" id="optFlexKey"> flexible keys</label>
+  <label class="chk" title="Match key values forgiving format — ' 2,040,981' = 2040981, trims spaces, and numeric keys respect the tolerance above (130947.7014 = 130947.701382857)"><input type="checkbox" id="optFlexKey"> flexible keys</label>
   <label title="Jump to a record: type a key value (or any cell text) and press Enter">Find <input id="optFind" type="search" placeholder="key value…"></label>
   <button id="btnCsv" disabled title="Download the differences as a .csv file">Export diff CSV</button>
   <button id="btnXlsx" disabled title="Download the differences as a color-coded Excel workbook">Export diff Excel</button>

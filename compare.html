@@ -301,12 +301,12 @@
     <select id="optSheetL"></select></label>
   <label title="Which sheet of the RIGHT file to compare — only the selected pair is compared; other sheets load when picked">Sheet R
     <select id="optSheetR"></select></label>
-  <label title="Numbers closer than this count as equal — e.g. 0.01 forgives rounding differences">Numeric tolerance<input type="number" id="optNT" value="0" step="any" min="0"></label>
+  <label title="Numbers equal when they match to this many decimal places — e.g. 4 makes 130947.7014 = 130947.701382857. 0 = exact">Decimals<input type="number" id="optNT" value="0" step="1" min="0" max="15"></label>
   <label title="Dates within this many days of each other count as equal">Date tolerance (days)<input type="number" id="optDT" value="0" step="any" min="0"></label>
   <label class="chk" title="'ABC' and 'abc' count as equal — the difference still shows as unimportant"><input type="checkbox" id="optIC"> ignore case</label>
   <label class="chk" title="Extra spaces inside values are ignored — the difference still shows as unimportant"><input type="checkbox" id="optIW"> ignore whitespace</label>
   <label class="chk" title="First row of the files is data, not column names"><input type="checkbox" id="optNoHdr"> no header row</label>
-  <label class="chk" title="Match key values forgiving format: ' 2,040,981' = 2040981, trims spaces"><input type="checkbox" id="optFlexKey"> flexible keys</label>
+  <label class="chk" title="Match key values forgiving format — ' 2,040,981' = 2040981, trims spaces, and numeric keys respect the tolerance above (130947.7014 = 130947.701382857)"><input type="checkbox" id="optFlexKey"> flexible keys</label>
   <label title="Jump to a record: type a key value (or any cell text) and press Enter">Find <input id="optFind" type="search" placeholder="key value…"></label>
   <button id="btnCsv" disabled title="Download the differences as a .csv file">Export diff CSV</button>
   <button id="btnXlsx" disabled title="Download the differences as a color-coded Excel workbook">Export diff Excel</button>
@@ -804,7 +804,8 @@ function compareCells(a, b, col, o) {
   const un = o.unimportantCols.has(col);
   const na = toNumber(a), nb = toNumber(b);
   if (na !== null && nb !== null)
-    return Math.abs(na - nb) <= o.numTol ? (un ? UNIMPORTANT : EQUAL) : (un ? UNIMPORTANT : IMPORTANT);
+    return (o.numDec > 0 ? na.toFixed(o.numDec) === nb.toFixed(o.numDec) : na === nb)
+      ? (un ? UNIMPORTANT : EQUAL) : (un ? UNIMPORTANT : IMPORTANT);
   const da = toDateMs(a), db = toDateMs(b);
   if (da !== null && db !== null)
     return Math.abs(da - db) <= o.dateTol * DAY ? (un ? UNIMPORTANT : EQUAL) : (un ? UNIMPORTANT : IMPORTANT);
@@ -918,13 +919,15 @@ async function compareSheet(left, right, keyCols, o, cfg) {
     .map(([i, j]) => [i, j, left.headers[i] || `col${i+1}`]);
   // "flexible keys" option: key matching forgives representation
   // differences — " 2,040,981" (text with NBSP + thousand separators) and
-  // 2040981 become the same key. Numbers normalize via toNumber, text is
-  // trimmed; case/inner-whitespace follow the compare options. \x02 marks
-  // numeric keys so "1" can't collide with a text key like "x1".
+  // 2040981 become the same key. Numbers normalize via toNumber and are
+  // quantized to the Decimals option (130947.7014 = 130947.701382857 at 4);
+  // text is trimmed; case/inner-whitespace follow the compare options.
+  // \x02 marks numeric keys so "1" can't collide with a text key like "x1".
   const keyCell = o.flexKey
     ? v => {
         const n = toNumber(v);
-        if (n !== null) return "\x02" + n;
+        if (n !== null)
+          return "\x02" + (o.numDec > 0 ? n.toFixed(o.numDec) : n);
         let s = disp(v).trim();
         if (o.ignoreCase) s = s.toLowerCase();
         if (o.ignoreWs) s = s.replace(/\s+/g, " ");
@@ -1757,7 +1760,7 @@ function getOptions() {
   return {
     sheetL: $("optSheetL").value,
     sheetR: $("optSheetR").value,
-    numTol: +$("optNT").value || 0,
+    numDec: Math.max(0, Math.min(15, Math.round(+$("optNT").value || 0))),
     dateTol: +$("optDT").value || 0,
     unimportantCols: new Set(),
     ignoreCase: $("optIC").checked,
@@ -2584,18 +2587,18 @@ async function gbRender() {
     aggR = rt && rKeys.every(i => i !== null)
       ? new Map((await eng({ cmd: "agg", tables: rt.ids, keys: rKeys, nums: sums.map(c => c.r), flex: $("optFlexKey").checked })).entries) : null;
   } catch (e) { $("gbOut").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
-  const tol = +$("optNT").value || 0;
+  const dec = Math.max(0, Math.min(15, Math.round(+$("optNT").value || 0)));
   const keys = new Set();
   if (aggL) for (const k of aggL.keys()) keys.add(k);
   if (aggR) for (const k of aggR.keys()) keys.add(k);
   const sorted = [...keys].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const dash = `<td class="num muted">—</td>`;
   // sums accumulate float noise (~1e-10 on billion-scale totals) — a delta
-  // only counts if it beats the user tolerance AND ~1e-9 of the magnitude
+  // only counts if it beats the Decimals precision AND ~1e-9 of the magnitude
   const normD = (l, r) => {
     if (l === null || r === null) return { d: null, flag: false };
     const d = l - r;
-    const eff = Math.max(tol, 1e-9 * Math.max(Math.abs(l), Math.abs(r)));
+    const eff = Math.max(dec > 0 ? 0.5 * 10 ** -dec : 0, 1e-9 * Math.max(Math.abs(l), Math.abs(r)));
     return Math.abs(d) > eff ? { d, flag: true } : { d: 0, flag: false };
   };
   let head = `<tr><th>${kcs.map(c => esc(c.name)).join(" | ")}</th>` +
