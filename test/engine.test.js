@@ -150,10 +150,16 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   sr = await cmp(mk([["KEY A", "a"]]), mk([["key a", "a"]]),
                  { flexKey: true, ignoreCase: true, ignoreWs: true });
   ok("flexKey honors case/ws options", sr.stats.different === 1 && sr.stats.unimportant === 1 && sr.stats.leftOnly === 0 && sr.stats.rightOnly === 0, JSON.stringify(sr.stats));
-  sr = await cmp(mk([["130947.7014", "a"]]), mk([["130947.701382857", "a"]]), { flexKey: true });
-  ok("flexKey exact numbers still split", sr.stats.leftOnly === 1 && sr.stats.rightOnly === 1, JSON.stringify(sr.stats));
-  sr = await cmp(mk([["130947.7014", "a"]]), mk([["130947.701382857", "a"]]), { flexKey: true, numDec: 0.001 });
-  ok("flexKey + decimals pairs precision variants", sr.stats.equal === 1, JSON.stringify(sr.stats));
+  sr = await cmp(mk([["130947.7014", "a"]]), mk([["130947.701382857", "a"]]), { flexKey: true, numDec: 4 });
+  ok("decimals=4 splits past the 4th digit", sr.stats.leftOnly === 1 && sr.stats.rightOnly === 1, JSON.stringify(sr.stats));
+  sr = await cmp(mk([["130947.7014", "a"]]), mk([["130947.701382857", "a"]]), { flexKey: true, numDec: 3 });
+  ok("decimals=3 pairs precision variants", sr.stats.equal === 1, JSON.stringify(sr.stats));
+  sr = await cmp(mk([["203.39", "a"]]), mk([["203.31", "a"]]), { flexKey: true, numDec: 1 });
+  ok("decimals=1 truncates, never rounds", sr.stats.equal === 1, JSON.stringify(sr.stats));
+  sr = await cmp(mk([["203.9", "a"]]), mk([["203.1", "a"]]), { flexKey: true, numDec: 0 });
+  ok("decimals=0 compares integer part", sr.stats.equal === 1, JSON.stringify(sr.stats));
+  sr = await cmp(mk([["203.9", "a"]]), mk([["204.0", "a"]]), { flexKey: true, numDec: 0 });
+  ok("decimals=0 still splits different integers", sr.stats.leftOnly === 1 && sr.stats.rightOnly === 1, JSON.stringify(sr.stats));
 
   /* store-path compare: jobs reference stored tables by id */
   const mL = await call({ cmd: "load", file: new File(['id,v\n1,a\n2,b\n'], "L.csv") });
